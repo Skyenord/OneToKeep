@@ -252,6 +252,7 @@ public sealed class SafetyTests : IDisposable
 
     // ---- The same file seen twice ----
 
+#if !MAC
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool DefineDosDeviceW(uint flags, string name, string? target);
 
@@ -276,6 +277,7 @@ public sealed class SafetyTests : IDisposable
         }
         finally { DefineDosDeviceW(2 | 4, letter, _box.Files); }
     }
+#endif
 
     [Theory]
     [InlineData("case")] [InlineData("short")] [InlineData("prefix")] [InlineData("junction")] [InlineData("dot")] [InlineData("unc")]
@@ -284,7 +286,7 @@ public sealed class SafetyTests : IDisposable
         string folder = _box.PathOf("A long folder name"), only = _box.Write(@"A long folder name\a.jpg", "only one");
         string link = _box.PathOf("link");
         if (how == "junction") Sandbox.Junction(link, folder);
-        string other = how switch { "case" => folder.ToUpperInvariant(), "short" => Native.ShortPath(folder)!, "prefix" => @"\\?\" + folder, "junction" => link, "dot" => folder + ".", _ => @"\\localhost\C$" + folder[2..] };
+        string other = how switch { "case" => folder.ToUpperInvariant(), "short" => (Native.ShortPath(folder) ?? folder + "~1"), "prefix" => @"\\?\" + folder, "junction" => link, "dot" => folder + ".", _ => @"\\localhost\C$" + folder[2..] };
         if (how == "unc" && !Directory.Exists(other)) return; // this computer has no such share
         try
         {
@@ -297,7 +299,7 @@ public sealed class SafetyTests : IDisposable
             }
             Assert.Equal("only one", File.ReadAllText(only));
         }
-        finally { if (how == "junction") Directory.Delete(link); }
+        finally { if (how == "junction") Sandbox.RemoveJunction(link); }
     }
 
     // ---- Clean-ups that depend on each other ----
@@ -370,6 +372,7 @@ public sealed class SafetyTests : IDisposable
         Assert.Equal(before, Sandbox.Contents(_box.Files));
     }
 
+#if !MAC // see Details_and_dates_survive_holding_and_putting_back in MacTests
     [Fact]
     public void Streams_and_dates_survive_holding_and_putting_back()
     {
@@ -386,6 +389,7 @@ public sealed class SafetyTests : IDisposable
         Assert.Equal(("attached", made, made), (File.ReadAllText(extra + ":note"), File.GetCreationTimeUtc(extra), File.GetLastWriteTimeUtc(extra)));
         Assert.True(File.GetAttributes(extra).HasFlag(FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReadOnly));
     }
+#endif
 
     [Fact]
     public void Every_possible_cut_of_the_log_is_read_without_an_error()
@@ -428,7 +432,7 @@ public sealed class SafetyTests : IDisposable
         if (what == "junction to holding") { Directory.Delete(folder, true); Sandbox.Junction(folder, Path.GetDirectoryName(held)!); }
         var r = _box.Mover.Delete(Run, Mover.ApprovalFor(Run));
         hold?.Dispose();
-        if (what == "junction to holding") Directory.Delete(folder);
+        if (what == "junction to holding") Sandbox.RemoveJunction(folder);
         Assert.Equal(what == "read-only" ? 1 : 0, r.Deleted);
         Assert.Equal(what != "read-only", File.Exists(held));
     }
@@ -447,7 +451,7 @@ public sealed class SafetyTests : IDisposable
         _box.Mover.Check(Run);
         Assert.Equal(0, _box.Mover.RemoveEmptyFolders(Run, [_box.Files]));
         Assert.True(what == "link" ? Directory.Exists(link) && File.Exists(_box.PathOf(@"target\t.txt")) : File.Exists(there));
-        if (what == "link") Directory.Delete(link);
+        if (what == "link") Sandbox.RemoveJunction(link);
     }
 
     [Fact]

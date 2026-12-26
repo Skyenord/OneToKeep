@@ -173,7 +173,7 @@ public sealed class MoverTests : IDisposable
         Assert.True(File.Exists(keep));
         Assert.Equal(0, Move(s).Moved);
         Assert.True(File.Exists(extra));
-        Directory.Delete(Path.GetDirectoryName(keep)!);
+        Sandbox.RemoveJunction(Path.GetDirectoryName(keep)!);
     }
 
     [Fact]
@@ -185,6 +185,7 @@ public sealed class MoverTests : IDisposable
         Assert.True(File.Exists(extra));
     }
 
+#if !MAC // macOS can't lock a file for all programs. MacTests has the checks that take the place of this.
     [Fact]
     public void Both_copies_are_locked_at_the_moment_of_the_move()
     {
@@ -202,6 +203,7 @@ public sealed class MoverTests : IDisposable
         Assert.Equal(1, Move(s).Moved);
         Assert.True(tried);
     }
+#endif
 
     [Fact]
     public void Holding_folder_that_is_a_link_is_refused()
@@ -212,7 +214,7 @@ public sealed class MoverTests : IDisposable
         Sandbox.Junction(_box.Holding, elsewhere);
         Assert.Equal(0, Move(s).Moved);
         Assert.True(File.Exists(extra));
-        Directory.Delete(_box.Holding);
+        Sandbox.RemoveJunction(_box.Holding);
     }
 
     // ---- Name collisions ----
@@ -281,10 +283,10 @@ public sealed class MoverTests : IDisposable
     [Fact]
     public void Numbered_names_stay_within_the_limit()
     {
-        string name = PathTools.Numbered(@"C:\x\" + new string('a', 251) + ".jpg", "2");
+        string name = PathTools.Numbered(Sandbox.Local(@"C:\x\") + new string('a', 251) + ".jpg", "2");
         Assert.Equal(255, PathTools.NameOf(name).Length);
         Assert.EndsWith(" (2).jpg", name);
-        Assert.Equal(@"C:\x\.hidden (2)".Length, PathTools.Numbered(@"C:\x\.hidden", "2").Length);
+        Assert.Equal(Sandbox.Local(@"C:\x\.hidden (2)").Length, PathTools.Numbered(Sandbox.Local(@"C:\x\.hidden"), "2").Length);
     }
 
     // ---- Interrupted moves ----
@@ -416,8 +418,10 @@ public sealed class MoverTests : IDisposable
     {
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         Assert.Equal(Path.Combine(home, PathTools.HoldingFolderName), Mover.DefaultHoldingRoot(Path.Combine(home, "Pictures", "a.jpg")));
+#if !MAC
         string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         Assert.Equal(Path.GetPathRoot(windows) + PathTools.HoldingFolderName, Mover.DefaultHoldingRoot(Path.Combine(windows, "a.jpg")));
+#endif
         Assert.NotEmpty(Encoding.UTF8.GetBytes(PathTools.HoldingFolderName));
     }
 }

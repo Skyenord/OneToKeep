@@ -73,6 +73,7 @@ public sealed class RecoveryTests : IDisposable
             for (int i = 1; i <= many; i++)
             {
                 string data = $"\"n\":{i},\"file\":{i},\"from\":\"C:\\\\Photos\\\\Old\\\\IMG_{i}.jpg\",\"to\":\"C:\\\\Photos\\\\New\\\\IMG_{i}.jpg\",\"kept\":\"\",\"size\":1,\"what\":1,\"volume\":1,\"index\":{i},\"at\":\"2026-01-01T00:00:00Z\"";
+                if (Path.DirectorySeparatorChar == '/') data = data.Replace("C:\\\\", "/").Replace("\\\\", "/");
                 w.WriteLine("{\"kind\":\"moving\"," + data + "}"); w.WriteLine("{\"kind\":\"moved\"," + data + "}");
             }
         }
@@ -94,7 +95,7 @@ public sealed class RecoveryTests : IDisposable
         var bySize = (System.Collections.IDictionary)typeof(Scanner).GetMethod("List", any)!.Invoke(scanner, [CancellationToken.None])!;
         var type = typeof(Scanner).GetNestedType("Candidate", BindingFlags.NonPublic)!;
         var list = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(type))!;
-        foreach (System.Collections.IList l in bySize.Values) foreach (var c in l) { if (((string)type.GetField("Path")!.GetValue(c)!).Contains(@"\usb\")) type.GetField("Volume")!.SetValue(c, 77u); list.Add(c); }
+        foreach (System.Collections.IList l in bySize.Values) foreach (var c in l) { if (((string)type.GetField("Path")!.GetValue(c)!).Contains(Sandbox.Local(@"\usb\"))) type.GetField("Volume")!.SetValue(c, 77u); list.Add(c); }
         var work = Delegate.CreateDelegate(typeof(Action<,,>).MakeGenericType(type, typeof(byte[]), typeof(CancellationToken)), scanner, typeof(Scanner).GetMethod("ReadStart", any)!);
         Directory.Delete(_box.PathOf("usb"), true); // unplugged
         var e = Assert.Throws<TargetInvocationException>(() => typeof(Scanner).GetMethod("ForEachByDrive", any)!.Invoke(scanner, [list, work, CancellationToken.None]));
@@ -141,9 +142,6 @@ public sealed class RecoveryTests : IDisposable
         Assert.True(File.Exists(keep));
     }
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool DefineDosDeviceW(uint flags, string name, string? target);
-
     [Theory]
     [InlineData("plain")] [InlineData("unc")] [InlineData("junction")]
     public void an_interrupted_move_is_settled_however_the_place_is_reached(string how)
@@ -155,17 +153,17 @@ public sealed class RecoveryTests : IDisposable
         {
             _box.Write(@"keep\p.jpg", "x"); _box.Write(@"extra\p.jpg", "x");
             string root = how switch { "unc" => @"\\localhost\C$" + _box.Root[2..], "junction" => link, _ => _box.Root }, moves = Path.Combine(_box.Root, "m");
-            var mover = new Mover(new MoveJournal(moves), _ => root + "\\" + PathTools.HoldingFolderName);
-            var scan = new Scanner(new ScanOptions { Roots = [root + @"\files"] }).Run();
+            var mover = new Mover(new MoveJournal(moves), _ => Path.Combine(root, PathTools.HoldingFolderName));
+            var scan = new Scanner(new ScanOptions { Roots = [Path.Combine(root, "files")] }).Run();
             Assert.True(scan.Files.Count == 2, "Not found: " + string.Join("; ", scan.Problems));
             var s = new ReviewSession(scan, new SuggestionRules(), []);
-            Sandbox.Decide(s, (root + @"\files\extra\p.jpg", "r"));
+            Sandbox.Decide(s, (root + Sandbox.Local(@"\files\extra\p.jpg"), "r"));
             JsonLines<MoveJournal.Line>.BeforeWrite = (_, line) => { if (System.Text.Encoding.UTF8.GetString(line).Contains("\"kind\":\"moved\"")) throw new Cut(); };
             Assert.Throws<Cut>(() => mover.Execute(mover.Plan(s), s));
             JsonLines<MoveJournal.Line>.BeforeWrite = null;
             Assert.Equal(MoveState.Held, new MoveJournal(moves).Runs.Single().Items.Single().State);
         }
-        finally { if (how == "junction") Directory.Delete(link); }
+        finally { if (how == "junction") Sandbox.RemoveJunction(link); }
     }
 
     [Fact]
@@ -182,6 +180,10 @@ public sealed class RecoveryTests : IDisposable
         _box.Mover.Restore(Run);
         Assert.True(File.Exists(extra), $"State {Run.Items.Single().State}. The file is still in the holding folder, and nothing in the app can put it back.");
     }
+
+#if !MAC
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool DefineDosDeviceW(uint flags, string name, string? target);
 
     [Fact]
     public void a_place_that_can_not_be_searched_keeps_the_list()
@@ -202,4 +204,5 @@ public sealed class RecoveryTests : IDisposable
         }
         finally { DefineDosDeviceW(2 | 4, letter, _box.Files); }
     }
+#endif
 }

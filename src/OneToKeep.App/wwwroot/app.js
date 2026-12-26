@@ -9,8 +9,13 @@ const num = n => n.toLocaleString();
 const plural = (n, one, many) => num(n) + ' ' + (n === 1 ? one : many || one + 's');
 const size = b => !b ? '0 KB' : b >= 1099511627776 ? (b / 1099511627776).toFixed(1) + ' TB' : b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
 const ext = n => { const i = n.lastIndexOf('.'); return i < 0 ? '' : n.slice(i + 1).toLowerCase(); };
-const short = p => p.split('\\').filter(Boolean).slice(-2).join(' \\ ');
-const bare = p => p.replace(/\\$/, '');
+// The app runs on Windows and on Mac. Only the way paths are written and some words differ.
+const MAC = document.documentElement.dataset.system === 'mac', SEP = MAC ? '/' : '\\', JOIN = ' ' + SEP + ' ';
+const SYSTEM = MAC ? 'macOS' : 'Windows', FINDER = MAC ? 'Finder' : 'File Explorer', PLAY_IN = MAC ? 'Play in its app' : 'Play in Windows', OPEN_IN = MAC ? 'Open in its app' : 'Open in Windows';
+/** The part of a path that says which drive it is on. */
+const driveOf = p => MAC ? (/^\/volumes\/[^/]+/i.exec(p) || ['/'])[0] : p.slice(0, 2);
+const short = p => p.split(SEP).filter(Boolean).slice(-2).join(JOIN);
+const bare = p => p.endsWith(SEP) ? p.slice(0, -1) : p;
 const day = s => { if (!s) return ''; const [y, m, d] = s.split('-'); return new Date(y, m - 1, d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); };
 const changed = s => 'changed ' + day(s.slice(0, 10)) + (s.length > 10 ? ', ' + s.slice(11, 16) : '');
 const fileUrl = (path, f, n) => path + '?f=' + f + '&n=' + encodeURIComponent(n);
@@ -18,7 +23,7 @@ const fileUrl = (path, f, n) => path + '?f=' + f + '&n=' + encodeURIComponent(n)
 const IMG = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'avif'];
 const RAW = ['heic', 'cr2', 'cr3', 'tif', 'tiff', 'psd', 'rw2', 'nef', 'arw', 'dng'];
 const PLAY = ['mov', 'mp4', 'm4v', 'webm'];                                   // a page can play these
-const CLIP = ['m2ts', 'mts', 'avi', 'wmv', 'flv', 'mpg', 'mpeg', 'mkv', '3gp']; // Windows makes a short preview of these
+const CLIP = ['m2ts', 'mts', 'avi', 'wmv', 'flv', 'mpg', 'mpeg', 'mkv', '3gp']; // the system makes a short preview of these
 const VID = [...PLAY, ...CLIP];
 const AUD = ['mp3', 'wav', 'm4a', 'flac', 'ogg'];
 const HELP = ['db', 'ds_store', 'aae', 'thm', 'modd', 'moff', 'ini', 'lnk', 'tmp', 'xml', 'plist'];
@@ -355,7 +360,7 @@ function undoLast() {
 }
 $('undo').onclick = $('vundo').onclick = $('xundo').onclick = undoLast;
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !e.target.matches('input:not([type=checkbox]), textarea') && !$('ask').open && !$('where').open) { e.preventDefault(); undoLast(); } });
-function openLocal(f, n, how) { post('/api/open', { f, n: n || '', mode: how }).then(r => { if (!r.ok) msg(r.message); }).catch(() => msg('Windows could not open that.')); }
+function openLocal(f, n, how) { post('/api/open', { f, n: n || '', mode: how }).then(r => { if (!r.ok) msg(r.message); }).catch(() => msg(SYSTEM + ' could not open that.')); }
 
 // ---- History of choices: see each one, go to it, and undo just that one ----
 let peeked = null, firstFolder = null;
@@ -440,7 +445,7 @@ function endPeek() { peeked = null; $('peek').hidden = true; }
 // ---- Folders that can be typed, picked or chosen from the list ----
 function learnFolder(n, path) {
   D.folders[n] = path; low[n] = path.toLowerCase();
-  if (D.drive[n] === undefined) { const k = low.findIndex((p, i) => i !== n && D.drive[i] !== undefined && p && p.slice(0, 3) === low[n].slice(0, 3)); D.drive[n] = k < 0 ? -1 : D.drive[k]; }
+  if (D.drive[n] === undefined) { const k = low.findIndex((p, i) => i !== n && D.drive[i] !== undefined && p && (MAC ? driveOf(p) === driveOf(low[n]) : p.slice(0, 3) === low[n].slice(0, 3))); D.drive[n] = k < 0 ? -1 : D.drive[k]; }
 }
 async function folderNumber(text) {
   const t = bare(text.trim()).toLowerCase();
@@ -473,8 +478,8 @@ function askFolder(text) {
 }
 
 // ---- Tags: which year folder, which drive, and why ----
-const yearOf = f => (/\\((?:19|20)\d\d)(?=\\|$)/.exec(D.folders[f]) || [])[1] || '';
-const driveName = f => D.drives[D.drive[f]] || D.folders[f].slice(0, 2);
+const yearOf = f => (/[\\/]((?:19|20)\d\d)(?=[\\/]|$)/.exec(D.folders[f]) || [])[1] || '';
+const driveName = f => D.drives[D.drive[f]] || driveOf(D.folders[f]);
 /** The name of the drive of a folder, for places where the other folder is on another drive. */
 const onDrive = (f, other) => D.drive[f] === D.drive[other] ? '' : driveName(f) + ', ';
 function yearTag(p, folders) {
@@ -483,7 +488,7 @@ function yearTag(p, folders) {
   return p;
 }
 function placeTag(p, f, id) {
-  const b = /\\[^\\]*\b((?:19|20)\d\d)\b[^\\]*\bbackup\b/i.exec(D.folders[f]);
+  const b = /[\\/][^\\/]*\b((?:19|20)\d\d)\b[^\\/]*\bbackup\b/i.exec(D.folders[f]);
   if (!multi && !b) return p;
   const s = el('span', 'place d' + Math.max(0, D.drive[f]) % 3, (multi ? driveName(f) : '') + (b ? (multi ? ', ' : '') + b[1] + ' backup' : ''));
   if (id !== undefined && isBackup(id)) { const l = el('span', 'bk', ', suggested backup'); l.hidden = !backupNow(id); s.append(l); }
@@ -601,18 +606,18 @@ function row(g) {
   h.append(labelled(btn('Compare', () => compare(g)), f[N_]), labelled(btn('Keep all copies', () => act(keepAll(g))), f[N_]), ok); ok.title = ONLY_MARKS;
   r.append(h, c); r.dataset.k = g;
   const tiles = ids.map(id => {
-    const x = D.files[id], path = D.folders[x[F_]], t = el('div', 'copy'), p = picture(g, () => compare(g)), w = el('div', 'where'), a = path.split('\\').filter(Boolean);
+    const x = D.files[id], path = D.folders[x[F_]], t = el('div', 'copy'), p = picture(g, () => compare(g)), w = el('div', 'where'), a = path.split(SEP).filter(Boolean);
     // The text above can get shorter. Its height stays, so the button does not move away from the mouse.
     const d = removeMark(id, async () => { h.style.minHeight = h.offsetHeight + 'px'; await toggle(id); refresh(); });
     yearTag(p, [x[F_]]); placeTag(p, x[F_], id);
-    w.append(el('b', '', a[a.length - 1]), el('span', '', a.slice(1, -1).slice(-2).join(' \\ ')));
+    w.append(el('b', '', a[a.length - 1]), el('span', '', a.slice(1, -1).slice(-2).join(JOIN)));
     if (x[N_] !== f[N_]) w.append(el('div', '', 'Named ' + x[N_]));
     if (x[A_]) w.append(el('div', 'why', 'Added ' + day(x[A_])));
     if (x[L_] > 1) { w.append(el('div', '', 'Has ' + x[L_] + ' names on the disk, so it stays')); }
     const see = btn('Explore this folder', () => explore(x[F_]), 'go');
     see.setAttribute('aria-label', 'Explore this folder: ' + short(path)); p.setAttribute('aria-label', 'Compare ' + x[N_] + ' in ' + short(path));
     w.append(see);
-    w.title = path + '\\' + x[N_];
+    w.title = path + SEP + x[N_];
     t.append(p, d, w); c.append(t);
     return { id, t, d, p };
   });
@@ -818,7 +823,7 @@ function drawDetail() {
   const rest = el('details'), rr = el('div', 'row'), keepsMost = keeps[0] ? short(D.folders[keeps[0][0]]) : '';
   rest.append(el('summary', '', 'More choices'), rr); rest.open = !!seen.more; rest.ontoggle = () => { if (rest.isConnected) seen.more = rest.open; };
   if (!own && other) rr.append(btn('Keep the copies here, mark the other ' + (other === 1 ? 'one' : num(other)) + (keepsMost ? ' in ' + keepsMost + (keeps.length > 1 ? ' and elsewhere' : '') : '') + ' for removal', () => whole('swap')));
-  rr.append(btn('Clear choices', () => whole('clear')), btn('Explore folder', () => explore(x.f)), btn('Open in File Explorer', () => openLocal(x.f, '', 'folder')));
+  rr.append(btn('Clear choices', () => whole('clear')), btn('Explore folder', () => explore(x.f)), btn('Open in ' + FINDER, () => openLocal(x.f, '', 'folder')));
   b.append(ways); if (r.childNodes.length) b.append(r); b.append(rest); d.append(b);
   const t = el('div', 'tabs'), t1 = btn((pure ? 'Extra copies (' : 'Copies (') + num(n) + ')', () => { tab = 'dup'; detail(); }), t2 = btn('No exact copy' + (x.only ? ' (' + num(x.only.length) + ')' : ''), () => { tab = 'only'; detail(); });
   t1.setAttribute('aria-pressed', tab === 'dup'); t2.setAttribute('aria-pressed', tab === 'only');
@@ -867,7 +872,7 @@ function setMark(b, id) {
 function card(x, id) {
   const f = D.files[id], k = D.files[staysFor(id) ?? keeperOf(id)], c = el('div', 'card'), pic = placeTag(yearTag(thumb(f[F_], f[N_]), [f[F_]]), f[F_], id), t = el('div', 't'), at = x.ids.indexOf(id), all = () => x.ids.map(i => D.files[i][G_]);
   pic.onclick = () => view(all(), at);
-  t.append(el('div', '', f[N_] + ' (' + size(f[B_]) + ')'), el('div', 'path', 'Other copy: ' + onDrive(k[F_], x.f) + short(D.folders[k[F_]]) + ' \\ ' + k[N_]));
+  t.append(el('div', '', f[N_] + ' (' + size(f[B_]) + ')'), el('div', 'path', 'Other copy: ' + onDrive(k[F_], x.f) + short(D.folders[k[F_]]) + JOIN + k[N_]));
   if (moving(f[N_])) t.append(btn('Play all copies', () => view(all(), at, true), 'go'));
   const mark = removeMark(id, async () => { await toggle(id, true); paint(); list(); }), paint = () => { c.className = 'card ' + stateOf(id); setMark(mark, id); };
   c.append(pic, mark, t); paint();
@@ -916,8 +921,8 @@ async function only(d, x) {
 }
 
 // ---- Playing videos and music ----
-const PLAY_ALL = 'Play all together', NO_PLAY = 'This video does not play here. Use "Play in Windows".';
-/** Plays the file itself, or a short preview made by Windows when a page can't open it. */
+const PLAY_ALL = 'Play all together', NO_PLAY = 'This video does not play here. Use "' + PLAY_IN + '".';
+/** Plays the file itself, or a short preview made by the system when a page can't open it. */
 function loadVideo(v, f, n, failed) {
   let clip = CLIP.includes(ext(n));
   v.src = fileUrl(clip ? '/clip' : '/file', f, n);
@@ -977,7 +982,7 @@ function media(f, n) {
 function info(f, n, bytes, modified, id) {
   const i = el('div', 'info'), r = el('div', 'row'), e = ext(n);
   i.append(el('b', '', n), placeTag(yearTag(el('div', 'xy'), [f]), f, id), el('div', 'path', D.folders[f]), el('div', 'path', size(bytes) + ', ' + changed(modified)));
-  r.append(btn(VID.includes(e) || AUD.includes(e) ? 'Play in Windows' : 'Open in Windows', () => openLocal(f, n, 'open')), btn('Show in File Explorer', () => openLocal(f, n, 'show')), btn('Explore folder', () => explore(f)));
+  r.append(btn(VID.includes(e) || AUD.includes(e) ? PLAY_IN : OPEN_IN, () => openLocal(f, n, 'open')), btn('Show in ' + FINDER, () => openLocal(f, n, 'show')), btn('Explore folder', () => explore(f)));
   r.childNodes.forEach(b => labelled(b, n + ' in ' + short(D.folders[f])));
   i.append(r);
   return i;
@@ -1169,7 +1174,7 @@ function xdrawNow() {
   if (all) r.append(el('span', 'tag r', plural(d.length, 'file') + ' marked for removal, ' + size(sum(d))), clear());
   else if (d.length) r.append(btn(whole ? 'Mark this whole folder for removal' : 'Mark the ' + num(d.length) + ' with copies for removal, keep the rest', async () => { const c = await pick(); if (c) act(c); }, stay ? '' : 'main'), el('span', 'path', size(sum(d)) + '. Nothing moves yet.' + (stay ? ' The app suggests keeping ' + (stay === d.length ? (stay === 1 ? 'this copy' : 'these copies') : num(stay) + ' of these copies') + ' here.' : '')));
   if (to != null && !all) r.append(clear());
-  r.append(btn('Open in File Explorer', () => openLocal(xf, '', 'folder')));
+  r.append(btn('Open in ' + FINDER, () => openLocal(xf, '', 'folder')));
   h.append(r);
   const going = d.filter(e => S[e.id] !== 'r'), leave = going.filter(e => staysInMerge(e.id)).length, rest = o.only.length + o.help.length + going.length - leave, subs = Object.keys(xj.dirs).length - 1;
   if (to != null && !rest) h.append(el('p', '', 'No file is left to move to ' + D.folders[to] + '.' + (leave ? ' The copies you chose to leave stay here.' : '')));
@@ -1230,7 +1235,7 @@ $('xc').onclick = () => $('xp').close();
 $('xp').onclose = () => { if (peeked) endPeek(); xtok++; xj = null; $('xb').textContent = ''; document.body.append($('msg')); if (mode === 'folders') { list(); detail(); } };
 
 // ---- Easy folders: folders where every file also exists somewhere else. One decision per folder ----
-const inTree = (f, root) => { const a = bare(low[f]), b = bare(low[root]); return a === b || a.startsWith(b + '\\'); };
+const inTree = (f, root) => { const a = bare(low[f]), b = bare(low[root]); return a === b || a.startsWith(b + SEP); };
 function quickList() {
   if (!quick) quick = D.quick.map(f => { const x = { f, ids: [], b: 0 }; X.forEach(y => { if (inTree(y.f, f)) { x.ids.push(...y.ids); x.b += y.b; } }); return x; }).filter(x => x.ids.length).sort((a, b) => b.b - a.b);
   return quick;
@@ -1445,7 +1450,7 @@ const line = (main, sub, button) => { const r = el('div'), t = el('div', '', mai
 const samePlace = (a, b) => bare(a).toLowerCase() === bare(b).toLowerCase();
 /** What a place is called in the scene: the drive's own name, or the folder's name. */
 function placeOf(path, drives) {
-  const d = drives.find(x => samePlace(x.path, path)), parts = path.split('\\').filter(Boolean), dr = drives.find(x => x.path.slice(0, 2).toLowerCase() === path.slice(0, 2).toLowerCase());
+  const d = drives.find(x => samePlace(x.path, path)), parts = path.split(SEP).filter(Boolean), dr = drives.find(x => driveOf(x.path).toLowerCase() === driveOf(path).toLowerCase());
   return d ? { path, kind: 'drive', name: d.label || 'Drive ' + bare(path), sub: d.label ? bare(path) : size(d.total) } : { path, kind: 'folder', name: parts[parts.length - 1], sub: 'On ' + (dr && dr.label ? dr.label : parts[0]) };
 }
 
@@ -1476,7 +1481,7 @@ async function scanView() {
 /** One place or many. The places stand in the picture, and each click on a drive adds it there. */
 function choosePlaces(w, drives) {
   const p = hero(w, 'Find every copy. Keep the right one.', 'Add one place or many. OneToKeep looks inside and across all of them for identical files. It never syncs, and looking changes nothing.'), sc = scene(), list = el('ul', 'places'), backups = el('p', 'path', 'You will see copies across all drives. One copy on each other drive is labelled as a suggested backup, and you can remove any copy you don\'t need.');
-  const inside = (a, b) => (bare(a) + '\\').toLowerCase().startsWith((bare(b) + '\\').toLowerCase());
+  const inside = (a, b) => (bare(a) + SEP).toLowerCase().startsWith((bare(b) + SEP).toLowerCase());
   const add = x => {
     if (places.some(y => samePlace(x, y))) return;
     const above = places.find(y => inside(x, y)), below = places.filter(y => inside(y, x));
@@ -1507,7 +1512,7 @@ function choosePlaces(w, drives) {
   });
   const row1 = el('div', 'drives'), row2 = el('div', 'row'), row3 = el('div', 'row end3');
   row1.append(...boxes.map(x => x.b));
-  typed.type = 'text'; typed.placeholder = 'Or type a folder, such as C:\\Photos'; typed.setAttribute('aria-label', 'Folder to add');
+  typed.type = 'text'; typed.placeholder = 'Or type a folder, such as ' + (MAC ? '/Users/me/Pictures' : 'C:\\Photos'); typed.setAttribute('aria-label', 'Folder to add');
   typed.onkeydown = e => { if (e.key === 'Enter') addTyped(); };
   row2.append(btn('Choose folders...', pick), typed, btn('Add', addTyped));
   row3.append(go, el('span', 'path', 'Large drives can take a few hours the first time. You can stop and carry on later.'));
@@ -1516,7 +1521,7 @@ function choosePlaces(w, drives) {
     list.textContent = ''; list.hidden = places.length < 6;
     if (!list.hidden) places.forEach(x => { const l = el('li'), b = btn('Take off the list', () => take(x)); b.setAttribute('aria-label', 'Take ' + x + ' off the search list'); l.append(el('span', '', x), b); list.append(l); });
     boxes.forEach(({ d, b, mark }) => { const on = places.some(y => samePlace(d.path, y)); b.setAttribute('aria-pressed', on); mark.textContent = on ? 'Added' : 'Add'; });
-    backups.hidden = new Set(places.map(x => x.slice(0, 2).toLowerCase())).size < 2;
+    backups.hidden = new Set(places.map(x => driveOf(x).toLowerCase())).size < 2;
     go.textContent = places.length ? 'Find copies in ' + plural(places.length, 'place') : 'Find copies';
     sc.set(places.map(x => ({ ...placeOf(x, drives), remove: () => take(x) })), pick);
   };
@@ -1671,7 +1676,7 @@ function goingRow(x, only) {
   h.append(placeTag(yearTag(el('span', 'xy'), [x.f]), x.f), m, btn(n === 1 ? 'Don\'t remove it' : 'Don\'t remove these', () => { const c = {}, m = {}; x.ids.forEach(i => c[i] = 'k'); x.folders.forEach(f => { if ((F[f] || {}).outcome === 'merge') m[f] = unmerged(f); }); decide(c, m); summary(true); msg('Kept. These files stay where they are.'); }));
   if (!only) h.append(btn(n === 1 ? 'Remove just this copy' : 'Remove just these ' + num(n), async e => { e.target.disabled = true; if (!await startPlan(await makePlan([...x.folders]))) summary(true); }));
   d.append(el('summary', '', n === 1 ? 'Show the file' : 'Show the files'), l);
-  d.ontoggle = () => { if (d.open && !l.childNodes.length) longList(l, x.ids, i => { const f = D.files[i], k = D.files[staysFor(i)]; return line(bare(D.folders[f[F_]]) + '\\' + f[N_], 'Kept copy: ' + bare(D.folders[k[F_]]) + '\\' + k[N_], labelled(btn('Compare', () => view([f[G_]], 0)), f[N_])); }); };
+  d.ontoggle = () => { if (d.open && !l.childNodes.length) longList(l, x.ids, i => { const f = D.files[i], k = D.files[staysFor(i)]; return line(bare(D.folders[f[F_]]) + SEP + f[N_], 'Kept copy: ' + bare(D.folders[k[F_]]) + SEP + k[N_], labelled(btn('Compare', () => view([f[G_]], 0)), f[N_])); }); };
   h.querySelectorAll('button').forEach(b => labelled(b, short(D.folders[x.f]))); d.firstChild.setAttribute('aria-label', d.firstChild.textContent + ': ' + short(D.folders[x.f]));
   r.append(h, placesRow('Kept in', [...where].sort((a, b) => b[1] - a[1]), 3), d);
   return r;
@@ -1833,7 +1838,7 @@ function historyTop(w, shown, start) {
   if (q.childNodes.length) p.append(q);
 }
 /** One button for each holding folder. There is one on every drive that something was removed from. */
-const openHolding = folders => folders.map(f => { const b = btn(folders.length > 1 ? 'Open ' + f.slice(0, 2) + ' in File Explorer' : 'Open in File Explorer', () => attempt(post('/api/holding/open', { path: f }))); b.title = f + '. To put something back, use this page, so that it goes to its old place.'; return b; });
+const openHolding = folders => folders.map(f => { const b = btn(folders.length > 1 ? 'Open ' + (MAC ? driveOf(f).split(SEP).pop() || 'startup disk' : f.slice(0, 2)) + ' in ' + FINDER : 'Open in ' + FINDER, () => attempt(post('/api/holding/open', { path: f }))); b.title = f + '. To put something back, use this page, so that it goes to its old place.'; return b; });
 const putBack = (run, start) => { const n = run.held + run.places + run.fullVideos, t = n > 1 ? 'Put these ' + num(n) + ' back' : 'Put it back'; return btn(t, async () => { if (await ask('Put everything from this clean-up back where it was?', t)) start('/api/restore', { run: run.id, items: null }); }); };
 async function history_() {
   clearTimeout(moveTimer);
@@ -1910,7 +1915,7 @@ async function rules() {
   const p1 = panel(w, 'Folders to keep', 'Copies in these folders are suggested for keeping. One folder per line, the most important first.'), preferred = area(p1, 'Folders to keep', s.preferredFolders, 4);
   const p2 = panel(w, 'Words for temporary folders', 'A copy in a folder with one of these words in its path is the first one suggested for removal. One word or phrase per line.'), words = area(p2, 'Words for temporary folders', s.temporaryWords, 6);
   const p3 = panel(w, 'Backups', 'Copies on another drive are usually a backup, so one copy on each drive gets the label "suggested backup" and not a suggestion to remove it. You always see it, and can remove it yourself.'), backups = check(p3, 'Treat copies on different drives as backups', s.otherDrivesAreBackups);
-  const p4 = panel(w, 'Skip while searching', 'Folders with these names are not looked into. One name per line. Used from the next search.'), skip = area(p4, 'Folder names to skip', s.skipFolderNames, 5), system = check(p4, 'Skip Windows, program folders and system files (recommended)', s.skipSystemFolders);
+  const p4 = panel(w, 'Skip while searching', 'Folders with these names are not looked into. One name per line. Used from the next search.'), skip = area(p4, 'Folder names to skip', s.skipFolderNames, 5), system = check(p4, MAC ? 'Skip macOS, programs and hidden folders (recommended)' : 'Skip Windows, program folders and system files (recommended)', s.skipSystemFolders);
 }
 
 // ---- Light or dark ----

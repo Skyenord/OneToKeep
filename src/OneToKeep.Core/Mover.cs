@@ -43,6 +43,9 @@ public sealed partial class Mover(MoveJournal journal, Func<string, string>? hol
     {
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), drive = Native.VolumeRoot(file);
         bool own = home.Length > 0 && PathTools.IsSameOrInside(file, home) && string.Equals(Native.VolumeRoot(home), drive, StringComparison.OrdinalIgnoreCase);
+#if MAC
+        own = home.Length > 0 && Native.VolumeRoot(home) == drive; // the top of the startup disk belongs to macOS, so nothing can be made there
+#endif
         return PathTools.Join(own ? home : drive, PathTools.HoldingFolderName);
     }
 
@@ -80,11 +83,22 @@ public sealed partial class Mover(MoveJournal journal, Func<string, string>? hol
             if (!sizes.TryGetValue(folder, out var files)) sizes[folder] = files = SizesIn(folder);
             return files.TryGetValue(PathTools.NameOf(path), out long found) && found == size ? null : QuickCheck(path, size);
         }
+#if MAC
+        var readOnly = new Dictionary<string, bool>();
+        bool CanNotChange(string path)
+        {
+            string drive = PathTools.DriveRoot(path);
+            return readOnly.TryGetValue(drive, out bool known) ? known : readOnly[drive] = PathTools.FileExists(path) && Native.IsReadOnly(path);
+        }
+#endif
         foreach (var (move, keepers) in chosen.OrderBy(m => PathTools.ParentOf(m.Move.From), StringComparer.OrdinalIgnoreCase).ThenBy(m => m.Move.From, StringComparer.OrdinalIgnoreCase))
         {
             try
             {
                 string? problem = !look ? null : Look(move.From, move.Size) ?? (keepers.Any(k => Look(k, move.Size) == null) ? null : "No kept copy was found where the scan saw it.");
+#if MAC
+                if (look && problem == null && CanNotChange(move.From)) problem = Native.ReadOnlyWhy;
+#endif
                 moves.Add(move with { Problem = problem });
             }
             catch (Exception e) when (Scanner.IsReadError(e)) { moves.Add(move with { Problem = e.Message }); }
@@ -117,9 +131,13 @@ public sealed partial class Mover(MoveJournal journal, Func<string, string>? hol
 
     private string HeldPath(string from, string runId)
     {
-        string drive = Path.GetPathRoot(from)!, rest = from[drive.Length..].TrimStart('\\');
+        string drive = PathTools.DriveRoot(from), rest = from[drive.Length..].TrimStart(PathTools.Separator);
+#if MAC
+        string driveName = drive == "/" ? "Startup disk" : PathTools.NameOf(drive);
+#else
         string driveName = string.Concat(drive.Trim('\\').Select(c => c is '\\' or ':' ? '_' : c)).TrimEnd('_');
-        return $"{_holdingRootFor(from).TrimEnd('\\')}\\{runId}\\{driveName}\\{rest}";
+#endif
+        return string.Join(PathTools.Separator, _holdingRootFor(from).TrimEnd(PathTools.Separator), runId, driveName, rest);
     }
 
     // ---- Move ----
@@ -174,9 +192,11 @@ public sealed partial class Mover(MoveJournal journal, Func<string, string>? hol
                 // Others may read the kept copy meanwhile, but not change, rename or delete it.
                 // If this path leads to the extra copy itself, opening it fails, because that one is locked.
                 using var keptStream = new FileStream(PathTools.Long(kept), FileMode.Open, FileAccess.Read, FileShare.Read, 0, FileOptions.SequentialScan);
+                var guard = new Native.Guard(keptStream);
                 var other = Native.Identify(keptStream.SafeFileHandle);
                 if (other.Volume == identity.Volume && other.Index == identity.Index) { why = "The kept copy is the same file on the disk."; continue; }
                 if (!SameContents(extraStream, keptStream, read, stop)) { why = "The two copies are not identical any more."; continue; }
+                if (guard.Problem is { } changed) { why = changed; continue; }
                 return Rename(move, extra, identity, kept, log, notes);
             }
             catch (Exception e) when (Scanner.IsReadError(e)) { why = "The kept copy could not be checked: " + e.Message; }
@@ -212,7 +232,7 @@ public sealed partial class Mover(MoveJournal journal, Func<string, string>? hol
                 }
                 string message = Native.ToException(error, move.From).Message;
                 log.NotMoved(item, message);
-                if (error is not (Native.ErrorAlreadyExists or Native.ErrorFileExists)) return message;
+                if (!Native.IsNameTaken(error)) return message;
             }
             to = PathTools.Numbered(wanted, n.ToString());
         }
@@ -306,7 +326,7 @@ public sealed partial class Mover(MoveJournal journal, Func<string, string>? hol
                 int error = Native.RenameWithoutReplacing(held, to);
                 if (error == 0) { log.Restored(item, to); return to; }
                 log.NotRestored(item);
-                if (error is not (Native.ErrorAlreadyExists or Native.ErrorFileExists)) throw Native.ToException(error, item.Held);
+                if (!Native.IsNameTaken(error)) throw Native.ToException(error, item.Held);
             }
             to = PathTools.Numbered(item.From, n == 1 ? "restored" : "restored " + n);
         }

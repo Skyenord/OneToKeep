@@ -132,8 +132,8 @@ public sealed class ReviewSession
             catch (Exception e) when (Scanner.IsReadError(e))
             {
                 // The drive is unplugged. The list still opens, and the scan remembers which drive had this letter.
-                string? letter = Path.GetPathRoot(path);
-                return Scan.Roots.FirstOrDefault(r => string.Equals(Path.GetPathRoot(r.Path), letter, StringComparison.OrdinalIgnoreCase))?.Volume ?? (uint)StringComparer.OrdinalIgnoreCase.GetHashCode(letter ?? "");
+                string letter = PathTools.DriveRoot(path);
+                return Scan.Roots.FirstOrDefault(r => string.Equals(PathTools.DriveRoot(r.Path), letter, StringComparison.OrdinalIgnoreCase))?.Volume ?? (uint)StringComparer.OrdinalIgnoreCase.GetHashCode(letter);
             }
         }
     }

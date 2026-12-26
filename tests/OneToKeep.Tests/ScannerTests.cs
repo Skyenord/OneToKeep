@@ -23,7 +23,7 @@ public sealed class ScannerTests : IDisposable
         Assert.Single(r.Hashes);
         Assert.Equal(6, r.Counts.Files);
         Assert.Equal(2, r.Counts.EmptyFiles);
-        Assert.Equal(4, r.Folders.Single(f => f.Path.EndsWith(@"\b")).FileCount);
+        Assert.Equal(4, r.Folders.Single(f => f.Path.EndsWith(Sandbox.Local(@"\b"))).FileCount);
     }
 
     [Fact]
@@ -41,10 +41,12 @@ public sealed class ScannerTests : IDisposable
         Assert.Equal(["IMG_1.JPG", "IMG_1.jpg"], Scanner.CaseTwins(["IMG_1.jpg", "b.jpg", "IMG_1.JPG", "c.jpg"]).Order(StringComparer.Ordinal));
         string folder = _box.PathOf("phone");
         Directory.CreateDirectory(folder);
+#if !MAC
         using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("fsutil.exe", $"file setCaseSensitiveInfo \"{folder}\" enable") { CreateNoWindow = true, RedirectStandardOutput = true })!) p.WaitForExit();
+#endif
         File.WriteAllText(Path.Combine(folder, "IMG_1.jpg"), "one photo");
         File.WriteAllText(Path.Combine(folder, "IMG_1.JPG"), "two photo"); // the same length on purpose
-        if (Directory.GetFiles(folder).Length < 2) return; // this Windows can't make such a folder
+        if (Directory.GetFiles(folder).Length < 2) return; // this computer can't make such a folder
         _box.Write(@"other\copy.jpg", "one photo"); _box.Write(@"other\second copy.jpg", "two photo");
         var r = _box.Scan();
         Assert.Empty(r.Files);
@@ -78,6 +80,7 @@ public sealed class ScannerTests : IDisposable
         Assert.Equal(1, r.Counts.Files);
     }
 
+#if !MAC
     [Fact]
     public void Cloud_only_files_are_never_opened()
     {
@@ -88,6 +91,7 @@ public sealed class ScannerTests : IDisposable
         Assert.Empty(r.Files);
         Assert.Equal(1, r.Counts.CloudOnly);
     }
+#endif
 
     [Fact]
     public void Works_with_paths_longer_than_260_characters()
@@ -131,7 +135,7 @@ public sealed class ScannerTests : IDisposable
     public void Overlapping_locations_do_not_list_a_file_twice()
     {
         _box.Write(@"sub\a.txt", "once");
-        var r = new Scanner(new ScanOptions { Roots = [_box.Files, _box.PathOf("sub"), _box.Files + "\\"] }).Run();
+        var r = new Scanner(new ScanOptions { Roots = [_box.Files, _box.PathOf("sub"), _box.Files + PathTools.Separator] }).Run();
         Assert.Equal(1, r.Counts.Files);
         Assert.Empty(r.Files);
     }

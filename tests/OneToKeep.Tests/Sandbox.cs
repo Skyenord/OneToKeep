@@ -30,7 +30,14 @@ public sealed class Sandbox : IDisposable
         Mover = new Mover(Journal, _ => Holding);
     }
 
-    public string PathOf(string name) => Path.Combine(Files, name);
+    /// <summary>Tests write paths the Windows way. This gives them the separator of this system.</summary>
+#if MAC
+    public static string Local(string path) => (path.Length > 1 && path[1] == ':' ? "/Volumes/" + path[0] + path[2..] : path).Replace('\\', '/');
+#else
+    public static string Local(string path) => path;
+#endif
+
+    public string PathOf(string name) => Path.Combine(Files, Local(name));
 
     public string Write(string name, string content, DateTime? modifiedUtc = null) => Write(name, Encoding.UTF8.GetBytes(content), modifiedUtc);
 
@@ -65,8 +72,14 @@ public sealed class Sandbox : IDisposable
 
     public static byte[] Random(int length, int seed) { var b = new byte[length]; new Random(seed).NextBytes(b); return b; }
 
+#if MAC
+    [DllImport("libc", SetLastError = true)]
+    private static extern int link([MarshalAs(UnmanagedType.LPUTF8Str)] string existing, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+    private static bool CreateHardLinkW(string name, string existing, IntPtr security) => link(existing, name) == 0;
+#else
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
     private static extern bool CreateHardLinkW(string link, string existing, IntPtr security);
+#endif
 
     public string HardLink(string name, string existing)
     {
@@ -76,12 +89,26 @@ public sealed class Sandbox : IDisposable
         return path;
     }
 
-    /// <summary>A junction needs no administrator rights, unlike a symbolic link.</summary>
+    /// <summary>A junction needs no administrator rights, unlike a symbolic link on Windows.</summary>
     public static void Junction(string link, string target)
     {
+#if MAC
+        Directory.CreateSymbolicLink(link, target);
+#else
         using var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true, RedirectStandardOutput = true })!;
         p.WaitForExit();
         if (p.ExitCode != 0) throw new IOException("Junction failed");
+#endif
+    }
+
+    /// <summary>Removes only the link.</summary>
+    public static void RemoveJunction(string link)
+    {
+#if MAC
+        File.Delete(link);
+#else
+        Directory.Delete(link);
+#endif
     }
 
     public void Dispose()

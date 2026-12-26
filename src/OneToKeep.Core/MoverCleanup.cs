@@ -38,7 +38,7 @@ public sealed partial class Mover
             try
             {
                 if (!Directory.Exists(PathTools.Long(to))) problem = "The chosen folder is no longer there.";
-                else if (PathTools.IsInHolding(to + "\\")) problem = "The chosen folder is inside the holding folder.";
+                else if (PathTools.IsInHolding(to + PathTools.Separator)) problem = "The chosen folder is inside the holding folder.";
                 else if (!Native.SameDrive(from, to)) problem = "The chosen folder is on another drive.";
             }
             catch (Exception e) when (Scanner.IsReadError(e)) { problem = e.Message; }
@@ -64,7 +64,7 @@ public sealed partial class Mover
             foreach (var f in new DirectoryInfo(PathTools.Long(here)).EnumerateFiles().OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
             {
                 string from = PathTools.Join(here, f.Name);
-                if (PathTools.IsLeftover(f.Name) || PathTools.IsCloudOnly(f.Attributes) || (f.Attributes.HasFlag(FileAttributes.ReparsePoint) && Native.IsLink(from))) continue;
+                if (PathTools.IsLeftover(f.Name) || PathTools.IsCloudOnly(f) || (f.Attributes.HasFlag(FileAttributes.ReparsePoint) && Native.IsLink(from))) continue;
                 bool known = listed.TryGetValue(from, out int id);
                 if (known && session.StaysInMerge(id)) continue;
                 if (choice.IsMerge || !known) Add(known ? id : -1, from, f.Length, end);
@@ -108,7 +108,7 @@ public sealed partial class Mover
                 if (error == 0) { log.Moved(item, file); return null; }
                 string message = Native.ToException(error, from).Message;
                 log.NotMoved(item, message);
-                if (error is not (Native.ErrorAlreadyExists or Native.ErrorFileExists)) return message;
+                if (!Native.IsNameTaken(error)) return message;
             }
             to = PathTools.Numbered(wanted, n.ToString());
         }
@@ -166,13 +166,15 @@ public sealed partial class Mover
         foreach (string copy in new[] { MoveJournal.Follow(item.KeptCopy, places) }.Concat(others?.Invoke(item) ?? []).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (PathTools.IsInHolding(copy)) continue;
-            if (!Directory.Exists(Path.GetPathRoot(copy))) { later = true; why = "The drive with the kept copy is not plugged in."; continue; }
+            if (!PathTools.HasDrive(copy)) { later = true; why = "The drive with the kept copy is not plugged in."; continue; }
             try
             {
                 using var stream = new FileStream(PathTools.Long(copy), FileMode.Open, FileAccess.Read, FileShare.Read, 0, FileOptions.SequentialScan);
+                var guard = new Native.Guard(stream);
                 var other = Native.Identify(stream.SafeFileHandle);
                 if (other.Volume == identity.Volume && other.Index == identity.Index) { why = "The kept copy is the same file on the disk."; continue; }
                 if (!SameContents(heldStream, stream, read, stop)) { why = "The kept copy is not identical."; continue; }
+                if (guard.Problem is { } changed) { why = changed; continue; }
                 log.Checked(item, copy, TimesOf(stream.SafeFileHandle), TimesOf(held));
                 later = false;
                 return null;
@@ -193,6 +195,9 @@ public sealed partial class Mover
         var keep = new HashSet<string>(stay ?? [], StringComparer.OrdinalIgnoreCase);
         foreach (var f in Enum.GetValues<Environment.SpecialFolder>()) if (Environment.GetFolderPath(f) is { Length: > 0 } p) keep.Add(p);
         keep.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"));
+#if MAC
+        keep.UnionWith(MacFolders.Standard());
+#endif
         keep.UnionWith(run.Items.Where(i => i.Kind == MoveKind.Place && i.State == MoveState.Held).Select(i => PathTools.ParentOf(i.Held)));
         var start = run.Items.Where(i => i.State == MoveState.Held && i.Kind is MoveKind.Extra or MoveKind.Place).Select(i => PathTools.ParentOf(i.From)).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(p => p.Length).ToList();
         int removed = 0;
@@ -201,7 +206,7 @@ public sealed partial class Mover
         {
             for (string folder = first; ; folder = PathTools.ParentOf(folder))
             {
-                if (folder.Length <= 3 || keep.Contains(folder) || PathTools.ParentOf(folder).Length >= folder.Length) break;
+                if (PathTools.IsDrive(folder) || keep.Contains(folder) || PathTools.ParentOf(folder).Length >= folder.Length) break;
                 try
                 {
                     if (!Directory.Exists(PathTools.Long(folder))) continue; // already removed, look above it
@@ -219,7 +224,7 @@ public sealed partial class Mover
     /// <summary>True when there is no real file anywhere in the folder, only empty folders and leftovers such as Thumbs.db.</summary>
     private static bool IsHollow(string folder, HashSet<string> keep) =>
         !keep.Contains(folder) && !PathTools.NameOf(folder).Equals(PathTools.HoldingFolderName, StringComparison.OrdinalIgnoreCase)
-        && !(File.GetAttributes(PathTools.Long(folder)).HasFlag(FileAttributes.ReparsePoint) && Native.IsLink(folder))
+        && !Native.LeadsElsewhere(new DirectoryInfo(PathTools.Long(folder)), folder)
         && Inside(folder).All(e => e is DirectoryInfo ? IsHollow(PathTools.Join(folder, e.Name), keep) : PathTools.IsLeftover(e.Name));
 
     private bool RemoveHollow(string folder, HashSet<string> keep, MoveJournal.Writer log, ref int removed)
@@ -243,7 +248,7 @@ public sealed partial class Mover
         try
         {
             if (info.Attributes.HasFlag(FileAttributes.ReadOnly)) info.Attributes &= ~FileAttributes.ReadOnly;
-            Directory.Delete(PathTools.Long(folder)); // Windows refuses when anything is still inside
+            Directory.Delete(PathTools.Long(folder)); // the system refuses when anything is still inside
         }
         catch (Exception e) when (Scanner.IsReadError(e)) { log.NotMoved(item, e.Message); return false; }
         log.Moved(item, null);
@@ -307,7 +312,8 @@ public sealed partial class Mover
             if (item.Kind == MoveKind.FullVideo)
             {
                 using var trimmed = OpenTrimmed(item);
-                return trimmed == null || !IsWhole(trimmed, item) ? "The trimmed video is missing or has changed, so the full one was not deleted." : Erase(held, item, log);
+                var whole = trimmed == null ? default : new Native.Guard(trimmed);
+                return trimmed == null || !IsWhole(trimmed, item) || whole.Problem != null ? "The trimmed video is missing or has changed, so the full one was not deleted." : Erase(held, item, log);
             }
             if (File.GetLastWriteTimeUtc(held).Ticks != item.HeldTime) return CheckAgain("This file changed after the check.");
             // Nothing can change, rename or delete the kept copy while it is open here.
@@ -319,13 +325,14 @@ public sealed partial class Mover
                 if (MoveJournal.FullVideoAt(copy, originals) is { } full && full.Size == item.Size)
                 {
                     using var trimmed = OpenTrimmed(full);
-                    if (full.State == MoveState.Deleted && trimmed != null && IsWhole(trimmed, full)) return Erase(held, item, log);
+                    if (full.State == MoveState.Deleted && trimmed != null && new Native.Guard(trimmed) is var whole && IsWhole(trimmed, full) && whole.Problem == null) return Erase(held, item, log);
                     if (full.State == MoveState.Held) copy = full.Held;
                 }
                 kept = new FileStream(PathTools.Long(copy), FileMode.Open, FileAccess.Read, FileShare.Read, 0);
             }
             catch (Exception e) when (Scanner.IsReadError(e)) { return CheckAgain("The kept copy could not be opened: " + e.Message); }
             using var _ = kept;
+            var guard = new Native.Guard(kept);
             var other = Native.Identify(kept.SafeFileHandle);
             if (other.Volume == identity.Volume && other.Index == identity.Index) return CheckAgain("The kept copy is the same file on the disk.");
             if (kept.Length != item.Size || File.GetLastWriteTimeUtc(kept.SafeFileHandle).Ticks != item.CheckedCopyTime) return CheckAgain("The kept copy changed after the check.");
@@ -336,9 +343,11 @@ public sealed partial class Mover
                 using var heldStream = new FileStream(held, FileAccess.Read, 0);
                 try { if (!SameContents(heldStream, kept, read, stop)) return CheckAgain("The kept copy is not identical any more."); }
                 catch (Exception e) when (Scanner.IsReadError(e)) { return CheckAgain("One of the two copies could not be read: " + e.Message); }
-                return Erase(held, item, log);
+                return Finish(); // before the stream closes the held file
             }
-            return Erase(held, item, log);
+            return Finish();
+
+            string? Finish() => guard.Problem is { } changed ? CheckAgain(changed) : Erase(held, item, log);
         }
 
         string CheckAgain(string why)
@@ -362,7 +371,7 @@ public sealed partial class Mover
     /// <summary>Removes this app's own note and the empty folders of a move, once no moved file is left in the holding folder.</summary>
     private static void TidyHolding(MoveRun run)
     {
-        string mark = $"\\{PathTools.HoldingFolderName}\\{run.Id}\\";
+        string mark = string.Join(PathTools.Separator, "", PathTools.HoldingFolderName, run.Id, "");
         var folders = run.Items.Where(i => i.Kind is MoveKind.Extra or MoveKind.Leftover or MoveKind.FullVideo).Select(i => (i.Held, At: i.Held.IndexOf(mark, StringComparison.OrdinalIgnoreCase)))
             .Where(h => h.At >= 0).Select(h => h.Held[..(h.At + mark.Length - 1)]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         foreach (string folder in folders)
@@ -372,6 +381,12 @@ public sealed partial class Mover
                 if (!Directory.Exists(PathTools.Long(folder)) || Native.IsLink(folder)) continue;
                 RemoveUnfinished(folder);
                 string note = PathTools.Join(folder, NoteName);
+#if MAC
+                // Finder leaves its own small files in every folder that was looked at.
+                var held = run.Items.Where(i => i.State == MoveState.Held).Select(i => i.Held).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).All(f => !held.Contains(f) && (f == note || PathTools.NameOf(f) == ".DS_Store")))
+                    foreach (string f in Directory.EnumerateFiles(folder, ".DS_Store", SearchOption.AllDirectories).ToList()) File.Delete(f);
+#endif
                 if (Directory.EnumerateFiles(PathTools.Long(folder), "*", SearchOption.AllDirectories).All(f => PathTools.Plain(f).Equals(note, StringComparison.OrdinalIgnoreCase)))
                     File.Delete(PathTools.Long(note));
                 RemoveEmptyInside(folder);

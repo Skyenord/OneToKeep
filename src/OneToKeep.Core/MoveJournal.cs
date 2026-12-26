@@ -236,7 +236,7 @@ public sealed class MoveJournal
         foreach (var item in open)
         {
             // An unplugged drive says nothing about where the file is. Try again next time.
-            if (!Directory.Exists(Path.GetPathRoot(item.From))) continue;
+            if (!PathTools.HasDrive(item.From)) continue;
             // On another drive only a file that is there tells something. One that is missing does not.
             if (!IsRightDrive(item) && (item.Restoring || !PathTools.FileExists(item.Held) || PathTools.FileExists(item.From))) continue;
             if (item.State == MoveState.Held && !item.Restoring && !item.Deleting) continue;

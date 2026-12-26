@@ -93,7 +93,7 @@ public sealed partial class Mover
             if (identity.Links > 1) return "This file has more than one name on the disk.";
             using var source = new FileStream(original, FileAccess.Read, 0);
             if (source.Length != t.Size) return "The file has changed since the scan.";
-            if (Path.GetPathRoot(holding) is { Length: 3 } root && new DriveInfo(root).AvailableFreeSpace < t.NewSize + (64L << 20)) return "There is not enough free space on this drive to make the trimmed video.";
+            if (Native.FreeSpace(PathTools.ParentOf(path)) < t.NewSize + (64L << 20)) return "There is not enough free space on this drive to make the trimmed video.";
 
             TrimResult made;
             string hash;
@@ -106,7 +106,7 @@ public sealed partial class Mover
             }
             File.SetCreationTimeUtc(PathTools.Long(fresh), File.GetCreationTimeUtc(original));
             File.SetLastWriteTimeUtc(PathTools.Long(fresh), File.GetLastWriteTimeUtc(original));
-            if (before > 0 && !(Math.Abs((LengthOf!(fresh) ?? 0) - (made.End - made.Start)) < 1)) return "Windows could not confirm the length of the trimmed video, so it was not used.";
+            if (before > 0 && !(Math.Abs((LengthOf!(fresh) ?? 0) - (made.End - made.Start)) < 1)) return Native.SystemName + " could not confirm the length of the trimmed video, so it was not used.";
 
             using var next = Native.OpenExclusiveForMove(fresh);
             var item = log.Moving(t.FileId, path, held, path, t.Size, identity, MoveKind.FullVideo);

@@ -308,10 +308,10 @@ public sealed class CleanupTests : IDisposable
         state.StartMove(state.MakePlan(s.Scan.Id).Id);
         Assert.True(state.WaitUntilIdle(TimeSpan.FromSeconds(30)));
         var run = state.Journal.Runs.Single();
-        state.StartRestore(run.Id, run.Items.Where(i => i.From.Contains(@"\old\")).Select(i => i.Number).ToList());
+        state.StartRestore(run.Id, run.Items.Where(i => i.From.Contains(Sandbox.Local(@"\old\"))).Select(i => i.Number).ToList());
         Assert.True(state.WaitUntilIdle(TimeSpan.FromSeconds(30)));
         Assert.Equal([other], s.Choices.Keys);
-        Assert.DoesNotContain(state.MakePlan(s.Scan.Id).Moves, m => m.From.Contains(@"\old\"));
+        Assert.DoesNotContain(state.MakePlan(s.Scan.Id).Moves, m => m.From.Contains(Sandbox.Local(@"\old\")));
         state.StartRestore(run.Id, null);
         Assert.True(state.WaitUntilIdle(TimeSpan.FromSeconds(30)));
         Assert.Equal(new FolderChoice(null, null, "a note"), s.Choices[other]);

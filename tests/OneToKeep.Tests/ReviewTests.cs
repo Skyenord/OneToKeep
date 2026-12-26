@@ -5,7 +5,8 @@ namespace OneToKeep.Tests;
 public sealed class SuggestionTests
 {
     private static readonly DateTime Day = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-    private static Dictionary<int, Role> Suggest(SuggestionRules rules, params (int, string, string, uint, DateTime, int)[] copies) => new Suggester(rules).Suggest(copies);
+    private static Dictionary<int, Role> Suggest(SuggestionRules rules, params (int, string, string, uint, DateTime, int)[] copies) =>
+        new Suggester(rules with { PreferredFolders = rules.PreferredFolders.Select(Sandbox.Local).ToList() }).Suggest(copies.Select(c => (c.Item1, Sandbox.Local(c.Item2), c.Item3, c.Item4, c.Item5, c.Item6)).ToList());
 
     [Fact]
     public void Preferred_folders_win_in_the_order_given()
@@ -185,11 +186,11 @@ public sealed class FolderFirstTests : IDisposable
         char letter = "ZYXWVUTSRQPONMLKJIHGFEB".First(c => !DriveInfo.GetDrives().Any(d => d.Name[0] == c));
         var scan = new ScanResult
         {
-            Roots = [new ScanRoot($@"{letter}:\Photos", 7, $"{letter}:")], Folders = [new ScanFolder($@"{letter}:\Photos\a", 0, 1), new ScanFolder($@"{letter}:\Photos\b", 0, 1)],
+            Roots = [new ScanRoot(Sandbox.Local($@"{letter}:\Photos"), 7, $"{letter}:")], Folders = [new ScanFolder(Sandbox.Local($@"{letter}:\Photos\a"), 0, 1), new ScanFolder(Sandbox.Local($@"{letter}:\Photos\b"), 0, 1)],
             Files = [new ScanFile(0, 0, "x.jpg", 10, Day, 1), new ScanFile(0, 1, "x.jpg", 10, Day.AddDays(1), 1)], Hashes = ["hash"],
         };
         // The first file moved to a folder outside the search. That folder can't be looked at now.
-        var s = new ReviewSession(scan, new SuggestionRules(), [], moved: new Dictionary<int, string> { [0] = $@"{letter}:\Sorted\x.jpg" });
+        var s = new ReviewSession(scan, new SuggestionRules(), [], moved: new Dictionary<int, string> { [0] = Sandbox.Local($@"{letter}:\Sorted\x.jpg") });
         Assert.Equal(7u, s.VolumeOfFolder(s.Files[0].Folder));
         Assert.Single(s.Roles, r => r == Role.Extra);
     }
@@ -208,7 +209,7 @@ public sealed class FolderFirstTests : IDisposable
                 for (int n = random.Next(2, 6), i = 0; i < n; i++) files.Add(new ScanFile(g, random.Next(paths.Length), $"g{g} {i}.jpg", 10, Day.AddDays(random.Next(4)), random.Next(12) == 0 ? 2 : 1));
             var scan = new ScanResult
             {
-                Roots = [new ScanRoot(@"C:\", 1, "C:"), new ScanRoot(@"X:\", 2, "X:")], Folders = paths.Select(p => new ScanFolder(p, p[0] == 'C' ? 0 : 1, 1)).ToList(), Files = files,
+                Roots = [new ScanRoot(Sandbox.Local(@"C:\"), 1, "C:"), new ScanRoot(Sandbox.Local(@"X:\"), 2, "X:")], Folders = paths.Select(p => new ScanFolder(Sandbox.Local(p), p[0] == 'C' ? 0 : 1, 1)).ToList(), Files = files,
                 Hashes = Enumerable.Range(0, groups).Select(g => "hash" + g).ToList(), WholeFolders = Enumerable.Range(0, paths.Length).Where(_ => random.Next(3) > 0).ToList(),
             };
             var gone = Enumerable.Range(0, files.Count).Where(_ => random.Next(10) == 0).ToList();
@@ -238,7 +239,7 @@ public sealed class LastCopyTests : IDisposable
     {
         var files = new List<ScanFile>();
         for (int g = 0; g < groups.Length; g++) for (int i = 0; i < groups[g]; i++) files.Add(new ScanFile(g, i, $"g{g}.txt", 10, DateTime.UnixEpoch, 1));
-        return new ScanResult { Roots = [new ScanRoot(@"C:\x", 1, "C:")], Folders = Enumerable.Range(0, 9).Select(i => new ScanFolder($@"C:\x\{i}", 0, 1)).ToList(), Files = files, Hashes = groups.Select((_, i) => "hash" + i).ToList() };
+        return new ScanResult { Roots = [new ScanRoot(Sandbox.Local(@"C:\x"), 1, "C:")], Folders = Enumerable.Range(0, 9).Select(i => new ScanFolder(Sandbox.Local($@"C:\x\{i}"), 0, 1)).ToList(), Files = files, Hashes = groups.Select((_, i) => "hash" + i).ToList() };
     }
 
     private static Dictionary<int, string?> Change(params (int Id, string? Value)[] c) => c.ToDictionary(x => x.Id, x => x.Value);

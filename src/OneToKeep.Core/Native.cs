@@ -17,8 +17,12 @@ internal static class Native
     private const uint SequentialScan = 0x08000000;
     private const uint NameSurrogate = 0x20000000;
 
-    internal const int ErrorFileExists = 80;
-    internal const int ErrorAlreadyExists = 183;
+    internal const string SystemName = "Windows";
+
+    private const int ErrorFileExists = 80;
+    private const int ErrorAlreadyExists = 183;
+
+    internal static bool IsNameTaken(int error) => error is ErrorAlreadyExists or ErrorFileExists;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct ByHandleFileInformation
@@ -132,6 +136,26 @@ internal static class Native
         if (!GetVolumeInformationW(root.EndsWith('\\') ? root : root + "\\", label, label.Capacity, out uint serial, out _, out _, null, 0))
             throw ToException(Marshal.GetLastWin32Error(), root);
         return (serial, label.ToString());
+    }
+
+    /// <summary>True when an entry of a folder leads to another place, so looking inside would find files twice.</summary>
+    internal static bool LeadsElsewhere(FileSystemInfo entry, string path) => entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && IsLink(path);
+
+    internal static bool IsCloudOnly(FileSystemInfo entry) => PathTools.IsCloudOnly(entry.Attributes);
+
+    internal static long FreeSpace(string path) => Path.GetPathRoot(path) is { Length: 3 } root ? new DriveInfo(root).AvailableFreeSpace : long.MaxValue;
+
+    internal static string DriveName(string root, string label) => label.Length > 0 ? $"{root.TrimEnd('\\')} ({label})" : root.TrimEnd('\\');
+
+    /// <summary>Folders that belong to Windows and to programs.</summary>
+    internal static IEnumerable<string> SystemFolders(string root) =>
+        new[] { Environment.SpecialFolder.Windows, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.CommonApplicationData }.Select(Environment.GetFolderPath).Where(p => p.Length > 0);
+
+    /// <summary>Always fine on Windows, because an open file can't be changed, renamed or deleted by others. See the macOS version of this file.</summary>
+    internal readonly struct Guard
+    {
+        public Guard(FileStream file) => _ = file;
+        public string? Problem => null;
     }
 
     internal static string? ShortPath(string path)

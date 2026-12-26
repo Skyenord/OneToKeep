@@ -1,0 +1,40 @@
+OneToKeep {version} for Mac: first test
+This is the first Mac build. It was made on a Windows computer and has not run
+on a Mac before. Please use only the sample files until all steps work.
+
+You need macOS 14 or newer.
+
+START
+  1. Open the app "Terminal" (Cmd+Space, type Terminal, press Return).
+  2. Type the word   bash   and then a space.
+  3. Drag the file "start.command" from this folder into the Terminal window.
+  4. Press Return.
+
+  It checks the file safety on made-up files, which takes a few minutes, and
+  opens the app when everything is fine. The app has no paid Apple certificate,
+  so the script removes the "came from the internet" mark from this folder.
+  Nothing else on your Mac is changed.
+
+  If something is not as expected, it says so. Then send me the files
+  "Check result.txt" and "Start details.txt" from this folder, and stop there.
+
+TRY THIS WITH "SAMPLE FILES"
+  1. Choose folders: pick "Sample files", then search.
+  2. Do the pictures show up? Does the sound play?
+  3. Click "Show in Finder" on a copy.
+  4. Mark a few copies for removal and do the clean-up.
+  5. Open the holding folder, then put everything back.
+  6. Clean up again, and this time empty the holding folder.
+  7. Type in a text field and use Cmd+C and Cmd+V.
+  8. Switch between light and dark. Resize the window.
+  9. Close the window with the red button. Open the app again: is the list
+     still there?
+
+LATER, AND ONLY LOOKING
+  Search your Pictures folder. macOS asks for permission first.
+  The Photos library is left alone on purpose, and the app says so.
+  A drive from a Windows computer can be searched, but a Mac can't change it.
+
+REMOVE IT
+  Delete this folder, and the folder "OneToKeep" in
+  ~/Library/Application Support (in Finder: Go, Go to Folder).

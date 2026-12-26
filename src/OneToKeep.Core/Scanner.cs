@@ -77,22 +77,21 @@ public sealed class Scanner(ScanOptions options, HashCache? cache = null, PauseS
         if (options.SkipSystemFolders)
         {
             skipNames.UnionWith(SystemFolderNames);
-            foreach (var f in new[] { Environment.SpecialFolder.Windows, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.CommonApplicationData })
-                if (Environment.GetFolderPath(f) is { Length: > 0 } p) skipPaths.Add(p);
         }
+        var chosenSkips = skipPaths;
 
         foreach (string root in PathTools.WithoutNested(options.Roots))
         {
             stop.ThrowIfCancellationRequested();
             if (!Directory.Exists(PathTools.Long(root))) { Problem(root, "This location was not found."); continue; }
+            skipPaths = options.SkipSystemFolders ? [.. chosenSkips, .. Native.SystemFolders(root)] : chosenSkips;
             int rootIndex = _roots.Count;
             uint volume;
             try
             {
                 string volumeRoot = Native.VolumeRoot(root);
                 (volume, string label) = Native.VolumeInfo(volumeRoot);
-                string letter = volumeRoot.TrimEnd('\\');
-                _roots.Add(new ScanRoot(root, volume, label.Length > 0 ? $"{letter} ({label})" : letter));
+                _roots.Add(new ScanRoot(root, volume, Native.DriveName(volumeRoot, label)));
             }
             catch (Exception e) when (IsReadError(e)) { throw new PlaceGoneException(root, e.Message); }
 
@@ -118,9 +117,18 @@ public sealed class Scanner(ScanOptions options, HashCache? cache = null, PauseS
                         string path = PathTools.Join(folder, entry.Name);
                         try
                         {
-                            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && Native.IsLink(path)) { _links++; unsure = true; continue; }
+                            if (Native.LeadsElsewhere(entry, path)) { _links++; unsure = true; continue; }
                             if (entry is DirectoryInfo)
                             {
+#if MAC
+                                if (MacFolders.IsHidden(entry.Name) && options.SkipSystemFolders) { unsure = true; continue; }
+                                if (MacFolders.WhyLeftAlone(path) is { } package)
+                                {
+                                    unsure = true;
+                                    if (package.Length > 0) Problem(path, package);
+                                    continue;
+                                }
+#endif
                                 if (!skipNames.Contains(entry.Name) && !skipPaths.Any(s => PathTools.IsSameOrInside(path, s))) todo.Push((path, folderIndex));
                                 else unsure = true;
                                 continue;
@@ -130,17 +138,24 @@ public sealed class Scanner(ScanOptions options, HashCache? cache = null, PauseS
                             long size = ((FileInfo)entry).Length;
                             count++; _files++; _bytes += size;
                             if (!PathTools.IsLeftover(entry.Name)) real++;
-                            if (PathTools.IsCloudOnly(entry.Attributes)) { _cloud++; continue; }
+                            if (PathTools.IsCloudOnly(entry)) { _cloud++; continue; }
+#if MAC
+                            if (PathTools.IsLeftover(entry.Name)) continue; // these belong to the folder or to the file beside them
+#endif
                             if (size == 0) { _empty++; continue; }
                             found.Add(new Candidate { Folder = folderIndex, Name = entry.Name, Path = path, Size = size, Modified = entry.LastWriteTimeUtc, Added = entry.CreationTimeUtc, Volume = volume });
                         }
-                        catch (Exception e) when (IsReadError(e)) { unsure = true; StopWhenGone(root); Problem(path, e.Message); }
+                        catch (Exception e) when (IsReadError(e)) { unsure = true; StopWhenGone(root); Problem(path, WhyNot(e)); }
                     }
                 }
-                catch (Exception e) when (IsReadError(e)) { unsure = true; StopWhenGone(root); Problem(folder, e.Message); }
+#if MAC
+                // macOS asks the person first. After "Don't Allow", the list would be empty without a word.
+                catch (UnauthorizedAccessException e) when (folder == root) { throw new PlaceGoneException(root, WhyNot(e)); }
+#endif
+                catch (Exception e) when (IsReadError(e)) { unsure = true; StopWhenGone(root); Problem(folder, WhyNot(e)); }
                 var twins = CaseTwins(names);
                 if (twins.Count > 0) unsure = true;
-                foreach (string twin in twins) Problem(PathTools.Join(folder, twin), "Another file here has the same name apart from capital letters. Windows can mix the two up, so both are left alone.");
+                foreach (string twin in twins) Problem(PathTools.Join(folder, twin), "Another file here has the same name apart from capital letters. " + Native.SystemName + " can mix the two up, so both are left alone.");
                 foreach (var c in found)
                 {
                     if (twins.Contains(c.Name)) continue;
@@ -224,7 +239,7 @@ public sealed class Scanner(ScanOptions options, HashCache? cache = null, PauseS
                     if (state.ShouldExitCurrentIteration) return; // another drive is gone
                     Report(c.Path);
                     try { work(c, buffer, stop); }
-                    catch (Exception e) when (IsReadError(e)) { StopWhenGone(_roots[_folders[c.Folder].Root].Path); Problem(c.Path, e.Message); }
+                    catch (Exception e) when (IsReadError(e)) { StopWhenGone(_roots[_folders[c.Folder].Root].Path); Problem(c.Path, WhyNot(e)); }
                     Interlocked.Increment(ref _done);
                 }
             });
@@ -319,6 +334,12 @@ public sealed class Scanner(ScanOptions options, HashCache? cache = null, PauseS
         if (!force && (now - last < 100 || Interlocked.CompareExchange(ref _lastReport, now, last) != last)) return;
         report(new ScanProgress(_phase, Counts(), Interlocked.Read(ref _done), _total, Interlocked.Read(ref _bytesDone), _bytesTotal, current));
     }
+
+#if MAC
+    private static string WhyNot(Exception e) => e is UnauthorizedAccessException ? Native.NoPermissionWhy : e.Message;
+#else
+    private static string WhyNot(Exception e) => e.Message;
+#endif
 
     internal static bool IsReadError(Exception e) => e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Security.SecurityException;
 }

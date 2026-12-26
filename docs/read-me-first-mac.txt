@@ -1,0 +1,33 @@
+OneToKeep {version} for Mac
+Find every copy. Keep the right one.
+
+START
+  Move OneToKeep to your Applications folder and open it.
+  The app is not signed with a paid Apple certificate, so macOS blocks it the
+  first time. Open System Settings, Privacy & Security, scroll down, and choose
+  "Open Anyway". You need macOS 14 or newer.
+
+HOW IT WORKS
+  1. Find      Add your drives and folders. Searching changes nothing.
+  2. Choose    Use the suggestions, or mark copies yourself. Nothing moves yet.
+  3. Clean up  Removed copies go to a holding folder and are checked.
+  If you miss something, "Removed files" puts it back. Files are deleted only
+  when you empty the holding folder, and one copy always stays.
+
+  This is an early version. Have a backup of files you care about.
+
+GOOD TO KNOW ON A MAC
+  Photos, iMovie and similar libraries are left alone.
+  Files that are only in iCloud are counted, not downloaded.
+  Drives with the Windows format NTFS can be searched, but not changed.
+
+WHERE THE APP KEEPS ITS FILES
+  Your list, choices and move log:  ~/Library/Application Support/OneToKeep
+  Files you moved:                  "OneToKeep Holding" in your home folder,
+                                    or at the top of the other drive
+
+REMOVE IT
+  Put back or delete the files that wait in a holding folder. Then delete the
+  app and ~/Library/Application Support/OneToKeep.
+
+OneToKeep is free and open source (MIT licence).

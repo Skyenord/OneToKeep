@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the same tests as OneToKeep.Tests on a computer without the .NET tools. The assembly has the same name, because the app shows its inner parts to that name. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>OneToKeep.Tests</AssemblyName>
+    <RootNamespace>OneToKeep.Tests</RootNamespace>
+    <TargetFramework Condition="'$(Mac)' != 'true'">net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWindowsForms Condition="'$(Mac)' != 'true'">true</UseWindowsForms>
+    <IsPackable>false</IsPackable>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.core" Version="2.9.3" />
+    <PackageReference Include="xunit.assert" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.utility" Version="2.9.3" />
+    <ProjectReference Include="..\..\src\OneToKeep.Core\OneToKeep.Core.csproj" />
+    <ProjectReference Include="..\..\src\OneToKeep.App\OneToKeep.App.csproj" />
+    <Compile Include="..\OneToKeep.Tests\*.cs" LinkBase="Tests" />
+    <Compile Remove="..\OneToKeep.Tests\MacTests.cs" Condition="'$(Mac)' != 'true'" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

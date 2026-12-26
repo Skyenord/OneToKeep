@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using OneToKeep.Core;
 
 namespace OneToKeep.App;
@@ -131,11 +130,8 @@ public sealed class AppState : IDisposable
         }
     }
 
-    [DllImport("kernel32.dll")]
-    private static extern uint SetThreadExecutionState(uint flags);
-
     /// <summary>Long tasks often run overnight, so the computer should not go to sleep meanwhile. The screen still may.</summary>
-    private static void KeepAwake(bool on) => _ = SetThreadExecutionState(0x80000000 | (on ? 1u : 0u));
+    private static void KeepAwake(bool on) => Desktop.KeepAwake(on);
 
     public void Stop() { lock (_gate) { _stop?.Cancel(); } }
 
@@ -231,7 +227,13 @@ public sealed class AppState : IDisposable
     private static bool IsSound(ScanResult s) =>
         s is { Id: not null, Roots: not null, Folders: not null, Files: not null, Hashes: not null, WholeFolders: not null, Problems: not null, Counts: not null } && s.Id.Length is > 0 and < 100 && s.Roots.All(r => Path.IsPathFullyQualified(r.Path))
         && s.Folders.All(f => f.Root >= 0 && f.Root < s.Roots.Count && Path.IsPathFullyQualified(f.Path))
-        && s.Files.All(f => f.Folder >= 0 && f.Folder < s.Folders.Count && f.Group >= 0 && f.Group < s.Hashes.Count && f.Name.Length > 0 && f.Name.IndexOfAny(['\\', '/', ':']) < 0);
+        && s.Files.All(f => f.Folder >= 0 && f.Folder < s.Folders.Count && f.Group >= 0 && f.Group < s.Hashes.Count && f.Name.Length > 0 && IsName(f.Name));
+
+#if MAC
+    private static bool IsName(string name) => PathTools.IsPlainName(name);
+#else
+    private static bool IsName(string name) => name.IndexOfAny(['\\', '/', ':']) < 0;
+#endif
 
     public DecideResult Decide(string scanId, IReadOnlyDictionary<int, string?> changes, IReadOnlyDictionary<int, FolderChoice?>? folders = null, IReadOnlyDictionary<int, TrimChoice?>? trims = null, IReadOnlySet<int>? suggested = null)
     {

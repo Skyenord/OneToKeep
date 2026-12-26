@@ -45,7 +45,7 @@ public sealed partial class Suggester
     [GeneratedRegex(@"( \(\d+\)| - Copy( \(\d+\))?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CopyName();
 
-    [GeneratedRegex(@"(?<=\\)(19|20)\d\d(?=\\|$)")]
+    [GeneratedRegex(@"(?<=[\\/])(19|20)\d\d(?=[\\/]|$)")]
     private static partial Regex YearFolder();
 
     /// <summary>The year folder a copy is in, such as D:\Photos\2024\Summer, or 0.</summary>
@@ -105,6 +105,6 @@ public sealed partial class Suggester
     {
         if (_folderScores.TryGetValue(folder, out var s)) return s;
         int preferred = _preferred.FindIndex(p => PathTools.IsSameOrInside(folder, p));
-        return _folderScores[folder] = (preferred < 0 ? int.MaxValue : preferred, _temporary != null && _temporary.IsMatch(folder) ? 1 : 0, folder.Count(ch => ch == '\\'));
+        return _folderScores[folder] = (preferred < 0 ? int.MaxValue : preferred, _temporary != null && _temporary.IsMatch(folder) ? 1 : 0, folder.Count(ch => ch == PathTools.Separator));
     }
 }

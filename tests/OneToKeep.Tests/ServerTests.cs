@@ -131,7 +131,7 @@ public sealed class ServerTests : IDisposable
         Assert.Equal(_box.Holding, Assert.Single((await Get("/api/held")).GetProperty("holding").EnumerateArray()).GetString());
         var folder = Assert.Single(Assert.Single((await Get("/api/history")).EnumerateArray()).GetProperty("holding").EnumerateArray()).GetString()!;
         Assert.True(Directory.Exists(folder) && PathTools.ParentOf(folder) == _box.Holding);
-        foreach (string other in new[] { _box.Files, folder + @"\..", @"C:\Windows\notepad.exe" }) Assert.Equal(HttpStatusCode.NotFound, (await _page.PostAsJsonAsync("/api/holding/open", new { path = other })).StatusCode);
+        foreach (string other in new[] { _box.Files, folder + Sandbox.Local(@"\.."), Sandbox.Local(@"C:\Windows\notepad.exe") }) Assert.Equal(HttpStatusCode.NotFound, (await _page.PostAsJsonAsync("/api/holding/open", new { path = other })).StatusCode);
 
         // A second clean-up, and then one click empties both.
         plan = await Post("/api/plan", new { scan });
@@ -171,13 +171,13 @@ public sealed class ServerTests : IDisposable
     {
         _box.Write(@"a\x.txt", "same"); _box.Write(@"b\x.txt", "same"); _box.Write(@"a\deep\y.txt", "not a copy");
         await Scan();
-        int a = (await Get("/api/data")).GetProperty("folders").EnumerateArray().Select(f => f.GetString()!).ToList().FindIndex(f => f.EndsWith(@"\a"));
+        int a = (await Get("/api/data")).GetProperty("folders").EnumerateArray().Select(f => f.GetString()!).ToList().FindIndex(f => f.EndsWith(Sandbox.Local(@"\a")));
         var tree = await Get("/api/tree?i=" + a);
         Assert.Equal(2, tree.GetProperty("files").GetArrayLength());
         int deep = int.Parse(tree.GetProperty("dirs").EnumerateObject().Single(d => d.Value.GetString()!.EndsWith("deep")).Name);
         Assert.Equal("not a copy", await _page.GetStringAsync($"/file?f={deep}&n=y.txt"));
         Directory.CreateDirectory(_box.PathOf("new"));
-        Assert.EndsWith("new", (await Post("/api/place", new { path = _box.PathOf("new") + "\\" })).GetProperty("path").GetString());
+        Assert.EndsWith("new", (await Post("/api/place", new { path = _box.PathOf("new") + PathTools.Separator })).GetProperty("path").GetString());
         Assert.Equal(HttpStatusCode.BadRequest, (await _page.PostAsJsonAsync("/api/exists", new { path = _box.PathOf("nothing") })).StatusCode);
     }
 

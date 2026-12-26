@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -25,7 +24,7 @@ public sealed class LocalServer : IDisposable
     private readonly string _cookie;
     private static readonly string Version = typeof(LocalServer).Assembly.GetName().Version!.ToString(3);
 
-    /// <summary>Asks for one or several folders with the normal Windows dialog. Null when there is no window.</summary>
+    /// <summary>Asks for one or several folders with the normal dialog of the system. Null when there is no window.</summary>
     public Func<bool, IReadOnlyList<string>>? PickFolders { get; set; }
     /// <summary>Asks for a list file, to save (true) or to open.</summary>
     public Func<bool, string?>? PickList { get; set; }
@@ -116,7 +115,7 @@ public sealed class LocalServer : IDisposable
         var q = c.Request;
         switch (path)
         {
-            case "/": Page(c, "index.html", "text/html; charset=utf-8", _state.Settings.Theme == "light" ? ("<html lang=\"en\">", "<html lang=\"en\" class=\"light\">") : null); break;
+            case "/": Page(c, "index.html", "text/html; charset=utf-8", ("<html lang=\"en\">", $"<html lang=\"en\" class=\"{(_state.Settings.Theme == "light" ? "light" : "")}\" data-system=\"{Desktop.Name}\">")); break;
             case "/app.js": Page(c, "app.js", "text/javascript; charset=utf-8"); break;
             case "/app.css": Page(c, "app.css", "text/css; charset=utf-8"); break;
             case "/logo.png": Page(c, "logo.png", "image/png"); break;
@@ -179,7 +178,7 @@ public sealed class LocalServer : IDisposable
                 if (PickList(save) is not { } listFile) return new { ok = false };
                 if (save) _state.SaveList(listFile); else _state.OpenList(listFile);
                 break;
-            case "/api/storage/open": Process.Start("explorer.exe", $"\"{_state.DataFolder}\"")?.Dispose(); break;
+            case "/api/storage/open": Desktop.OpenFolder(_state.DataFolder); break;
             case "/api/storage/clear": _thumbnails.Folder.Clear(); _clips.Folder.Clear(); break;
             case "/api/settings": _state.SaveSettings(body.Deserialize<AppSettings>(JsonStore.Options)!); return _state.Settings;
             case "/api/scan/start": _state.StartScan(body.GetProperty("locations").Deserialize<List<string>>()!); break;
@@ -238,7 +237,7 @@ public sealed class LocalServer : IDisposable
     private object Place(string typed)
     {
         string path = Existing(typed);
-        if (PathTools.IsInHolding(path + "\\")) throw new ArgumentException("Files in the holding folder wait to be deleted, so it can't be a place to keep something.");
+        if (PathTools.IsInHolding(path + PathTools.Separator)) throw new ArgumentException("Files in the holding folder wait to be deleted, so it can't be a place to keep something.");
         var session = _state.Current();
         int n = session.FolderNumber(path);
         return new { n, path = session.FolderPath(n) };
@@ -326,21 +325,21 @@ public sealed class LocalServer : IDisposable
     /// <summary>The dated folders in which files of this clean-up wait, one for each drive.</summary>
     private static List<string> HoldingFolders(MoveRun run)
     {
-        string mark = $"\\{run.Id}\\";
+        string mark = $"{PathTools.Separator}{run.Id}{PathTools.Separator}";
         lock (run)
             return run.Items.Where(i => i.Kind is MoveKind.Extra or MoveKind.FullVideo && i.State == MoveState.Held).Select(i => (i.Held, At: i.Held.IndexOf(mark, StringComparison.OrdinalIgnoreCase)))
                 .Where(h => h.At > 0).Select(h => h.Held[..(h.At + mark.Length - 1)]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>Opens a holding folder in File Explorer. Only folders from the move log, so the page can't open anything else.</summary>
+    /// <summary>Opens a holding folder in File Explorer or Finder. Only folders from the move log, so the page can't open anything else.</summary>
     private void OpenHolding(string path)
     {
         if (_state.Journal.Runs.SelectMany(HoldingFolders).SelectMany(f => new[] { f, PathTools.ParentOf(f) }).FirstOrDefault(f => f.Equals(path, StringComparison.OrdinalIgnoreCase)) is not { } folder) throw new KeyNotFoundException("That is not a holding folder.");
         if (!Directory.Exists(folder)) throw new BusyException("That folder is not there now. Is the drive plugged in?");
-        Process.Start("explorer.exe", $"\"{folder}\"")?.Dispose();
+        Desktop.OpenFolder(folder);
     }
 
-    private static object Drives() => DriveInfo.GetDrives().Where(d => d.IsReady).Select(d => new { path = d.Name, label = d.VolumeLabel, total = d.TotalSize, free = d.AvailableFreeSpace, kind = d.DriveType.ToString() }).ToList();
+    private static object Drives() => Desktop.Drives().Select(d => new { path = d.Path, label = d.Label, total = d.Total, free = d.Free, kind = d.Kind }).ToList();
 
     private object ListFolder(int index)
     {
@@ -349,7 +348,7 @@ public sealed class LocalServer : IDisposable
         int subfolders = 0;
         foreach (var e in new DirectoryInfo(PathTools.Long(folder)).EnumerateFileSystemInfos())
         {
-            if (e is FileInfo f) files.Add([f.Name, f.Length, f.LastWriteTime.ToString("yyyy-MM-dd HH:mm"), PathTools.IsCloudOnly(f.Attributes)]);
+            if (e is FileInfo f) files.Add([f.Name, f.Length, f.LastWriteTime.ToString("yyyy-MM-dd HH:mm"), PathTools.IsCloudOnly(f)]);
             else subfolders++;
         }
         return new { files, subfolders };
@@ -376,11 +375,11 @@ public sealed class LocalServer : IDisposable
                     if (e is DirectoryInfo)
                     {
                         if (e.Name.Equals(PathTools.HoldingFolderName, StringComparison.OrdinalIgnoreCase)) continue;
-                        if (e.Attributes.HasFlag(FileAttributes.ReparsePoint) && !PathTools.IsCloudOnly(e.Attributes)) unread++; else todo.Push(PathTools.Join(folder, e.Name));
+                        if (Desktop.LeadsElsewhere(e, PathTools.Join(folder, e.Name))) unread++; else todo.Push(PathTools.Join(folder, e.Name));
                         continue;
                     }
                     if (files.Count >= limit) { more = true; break; }
-                    files.Add([n, e.Name, ((FileInfo)e).Length, e.LastWriteTime.ToString("yyyy-MM-dd HH:mm"), PathTools.IsCloudOnly(e.Attributes)]);
+                    files.Add([n, e.Name, ((FileInfo)e).Length, e.LastWriteTime.ToString("yyyy-MM-dd HH:mm"), PathTools.IsCloudOnly(e)]);
                 }
             }
             catch (Exception e) when (folder != session.FolderPath(start) && e is IOException or UnauthorizedAccessException) { unread++; }
@@ -392,11 +391,11 @@ public sealed class LocalServer : IDisposable
     private string Resolve(int folder, string name)
     {
         var session = _state.Current();
-        if (folder < 0 || folder >= session.FolderCount || name is "" or "." or ".." || name.IndexOfAny(['\\', '/', ':', '"', '<', '>', '|', '*', '?']) >= 0) throw new ArgumentException("Bad file name");
+        if (folder < 0 || folder >= session.FolderCount || !PathTools.IsPlainName(name)) throw new ArgumentException("Bad file name");
         string path = PathTools.Join(session.FolderPath(folder), name);
         var info = new FileInfo(PathTools.Long(path));
         if (!info.Exists) throw new FileNotFoundException("File not found");
-        if (PathTools.IsCloudOnly(info.Attributes)) throw new FileNotFoundException("This file is only in the cloud");
+        if (PathTools.IsCloudOnly(info)) throw new FileNotFoundException("This file is only in the cloud");
         return path;
     }
 
@@ -414,13 +413,13 @@ public sealed class LocalServer : IDisposable
         {
             string path = _state.Current().FolderPath(folder);
             if (!Directory.Exists(path)) return new { ok = false, message = "That folder was not found." };
-            Process.Start("explorer.exe", $"\"{path}\"")?.Dispose();
+            Desktop.OpenFolder(path);
             return new { ok = true };
         }
         string file = Resolve(folder, name);
-        if (mode == "show") { Process.Start("explorer.exe", $"/select,\"{file}\"")?.Dispose(); return new { ok = true }; }
+        if (mode == "show") { Desktop.ShowFile(file); return new { ok = true }; }
         if (!Openable.Contains(Path.GetExtension(file))) return new { ok = false, message = "This type of file is not opened from here." };
-        Process.Start(new ProcessStartInfo(file) { UseShellExecute = true })?.Dispose();
+        Desktop.OpenFile(file);
         return new { ok = true };
     }
 

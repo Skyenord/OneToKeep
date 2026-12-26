@@ -1,6 +1,10 @@
 <Project>
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- The Mac version is made with "-p:Mac=true", and always on a Mac. It can be built on Windows too, but only runs on a Mac. -->
+    <Mac Condition="'$(Mac)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">true</Mac>
+    <TargetFramework Condition="'$(Mac)' != 'true'">net10.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(Mac)' == 'true'">net10.0</TargetFramework>
+    <DefineConstants Condition="'$(Mac)' == 'true'">$(DefineConstants);MAC</DefineConstants>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -15,5 +19,10 @@
     <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
     <DebugType Condition="'$(PublishSingleFile)' == 'true'">none</DebugType>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <!-- Its own working folder, so the two versions can be built after each other without mixing. -->
+  <PropertyGroup Condition="'$(Mac)' == 'true'">
+    <BaseIntermediateOutputPath>obj/mac/</BaseIntermediateOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
   </PropertyGroup>
 </Project>

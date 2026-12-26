@@ -57,7 +57,7 @@ public sealed class MergeTests : IDisposable
         void Take(string file, string to) { using var from = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); using var copy = File.Create(Path.Combine(image, to)); from.CopyTo(copy); }
         s.StartRestore(s.Journal.Runs.Single().Id, null);
         Assert.True(SpinWait.SpinUntil(() => Directory.Exists(_box.PathOf("old")) && Directory.EnumerateFiles(_box.PathOf("old")).Skip(20).Any(), Long));
-        Take(log, @"moves\" + Path.GetFileName(log));
+        Take(log, Path.Combine("moves", Path.GetFileName(log)));
         Take(Path.Combine(Data, "decisions.json"), "decisions.json");
         Take(Path.Combine(Data, "scan.json"), "scan.json");
         Assert.True(s.WaitUntilIdle(Long));
