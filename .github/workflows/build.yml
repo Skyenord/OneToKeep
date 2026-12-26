@@ -1,0 +1,28 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: node --check src/OneToKeep.App/wwwroot/app.js
+      - run: dotnet build OneToKeep.slnx -c Release
+      - run: dotnet test OneToKeep.slnx -c Release --no-build
+      - run: ./tools/package.ps1 -Runtime win-x64
+        shell: pwsh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OneToKeep-win-x64
+          path: artifacts/*.zip
+          if-no-files-found: error

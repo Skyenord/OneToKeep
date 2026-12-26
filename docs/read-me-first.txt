@@ -1,0 +1,26 @@
+OneToKeep {version}
+Find every copy. Keep the right one.
+
+START
+  Double-click OneToKeep.exe. Nothing needs to be installed.
+  Windows may say "Windows protected your PC", because the app is not signed
+  with a paid certificate. Choose "More info", then "Run anyway".
+
+HOW IT WORKS
+  1. Find      Add your drives and folders. Searching changes nothing.
+  2. Choose    Use the suggestions, or mark copies yourself. Nothing moves yet.
+  3. Clean up  Removed copies go to a holding folder and are checked.
+  If you miss something, "Removed files" puts it back. Files are deleted only
+  when you empty the holding folder, and one copy always stays.
+
+  This is an early version. Have a backup of files you care about.
+
+WHERE THE APP KEEPS ITS FILES
+  Your list, choices and move log:  %LOCALAPPDATA%\OneToKeep
+  Files you moved:                  "OneToKeep Holding" on the same drive
+
+REMOVE IT
+  Put back or delete the files that wait in a holding folder. Then delete this
+  folder and %LOCALAPPDATA%\OneToKeep.
+
+OneToKeep is free and open source (MIT licence, see LICENSE).

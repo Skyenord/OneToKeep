@@ -1,0 +1,20 @@
+bin/
+obj/
+artifacts/
+TestResults/
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Anything OneToKeep writes while it runs. These files list private file names.
+/data/
+scan.json
+decisions.json*
+settings.json
+hash-cache.jsonl
+previews/
+clips/
+cache/
+*.onetokeep
+moves/

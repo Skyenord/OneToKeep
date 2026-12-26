@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OneToKeep.App/OneToKeep.App.csproj" />
+    <Project Path="src/OneToKeep.Core/OneToKeep.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OneToKeep.Tests/OneToKeep.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/MakeSamples/MakeSamples.csproj" />
+  </Folder>
+</Solution>

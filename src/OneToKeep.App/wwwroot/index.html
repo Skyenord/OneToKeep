@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OneToKeep</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+  <img id="logo" src="/logo.png" alt="" width="44" height="44">
+  <h1><img class="ondark" src="/wordmark.png" alt="OneToKeep" width="165" height="28"><img class="onlight" src="/wordmark-light.png" alt="OneToKeep" width="165" height="28"></h1>
+  <nav id="tabs" aria-label="Steps">
+    <button data-v="scan"><i>1</i>Find</button>
+    <button data-v="choose"><i>2</i>Choose</button>
+    <button data-v="sum"><i>3</i>Clean up</button>
+  </nav>
+  <div class="acts">
+  <div class="pg"><div id="prog"></div><div class="track"><div id="bar"></div></div></div>
+  <span id="sv" class="why" role="status"></span>
+  <span class="ub"><button id="undo" disabled>Undo</button><button class="hb" type="button" disabled aria-label="Show your changes" title="Show your changes">&#9662;</button></span>
+  <button id="back" type="button" hidden>Removed files<span id="waits" class="n" hidden></span></button>
+  <button id="gear" type="button" popovertarget="gearbox" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M10.300 2.700h3.400l.5 2.600 1.900.8 2.200-1.500 2.400 2.400-1.500 2.200.8 1.900 2.600.5v3.400l-2.600.5-.8 1.900 1.500 2.200-2.400 2.400-2.200-1.500-1.900.8-.5 2.600h-3.400l-.5-2.600-1.900-.8-2.200 1.500-2.400-2.400 1.500-2.200-.8-1.900-2.600-.5v-3.400l2.600-.5.8-1.900-1.500-2.200 2.400-2.400 2.200 1.500 1.900-.8z" transform="translate(1.300 1.300) scale(.89)"/><circle cx="12" cy="12.600" r="3"/></svg></button>
+  </div>
+</header>
+<div id="gearbox" class="menu" popover aria-label="Settings">
+  <button id="rules" type="button">Suggestion rules</button>
+  <button id="theme" type="button"></button>
+  <button id="openList" type="button">Open a list...</button>
+  <button id="saveList" type="button">Save this list...</button>
+  <button id="about" type="button">About and saved data</button>
+</div>
+<nav id="views" aria-label="Ways to look at the copies" hidden>
+  <button data-v="easy">Easy folders<span id="nEasy" class="n"></span></button>
+  <button data-v="rows">Rows</button>
+  <button data-v="gallery">Gallery</button>
+  <button id="more" type="button" popovertarget="morebox">More</button>
+  <span class="nextup"><span class="calm">Nothing moves until you select Remove in step 3.</span><button id="useall" type="button" hidden></button><button id="next3" type="button" hidden></button></span></nav>
+<div id="morebox" class="menu" popover aria-label="More ways to look at the copies">
+  <button data-v="folders" type="button">Folder by folder</button>
+  <button data-v="home" type="button">Only in temporary folders<span id="nHome" class="n"></span></button>
+  <button id="single" type="button">One by one</button>
+</div>
+<div id="err" hidden role="alert"></div>
+<div id="tools" hidden>
+  <select id="step" aria-label="Which location to review"></select>
+  <div id="types" role="group" aria-label="File type"></div>
+  <select id="sort" aria-label="Sort by">
+    <option value="space">Most space first</option>
+    <option value="copies">Most copies first</option>
+    <option value="new">Newest first</option>
+    <option value="name">By name</option>
+  </select>
+  <input id="q" type="search" placeholder="Search names and folders" aria-label="Search names and folders">
+  <label><input id="hide" type="checkbox"> Hide finished</label>
+</div>
+<div id="peek" hidden></div>
+<main>
+  <section id="stream"></section>
+  <aside hidden><div id="list"></div></aside>
+  <section id="detail" hidden></section>
+</main>
+
+<dialog id="xp" aria-labelledby="xt">
+  <div class="vh"><span id="xt"></span><span class="ub"><button id="xundo" disabled>Undo</button><button class="hb" type="button" disabled aria-label="Show your changes" title="Show your changes">&#9662;</button></span><button id="xc">Close</button></div>
+  <div id="xb"></div>
+</dialog>
+<dialog id="view" aria-label="Compare copies">
+  <div class="vh">
+    <button id="prev">Previous</button><button id="next">Next</button><span id="pos" aria-live="polite"></span>
+    <button class="main" id="pall" hidden>Play all together</button><button id="rall" hidden>Start over</button>
+    <button id="close">Close</button>
+  </div>
+  <div id="panes"></div>
+  <div class="vf">
+    <button class="main" id="acc">Remove the suggested copies, next <kbd>A</kbd></button>
+    <button id="all">Keep all copies, next <kbd>K</kbd></button>
+    <button id="cut" hidden>Trim video</button>
+    <span class="ub"><button id="vundo" disabled>Undo</button><button class="hb" type="button" disabled aria-label="Show your changes" title="Show your changes">&#9662;</button></span>
+    <small id="whyt"></small>
+  </div>
+</dialog>
+<dialog id="ask" aria-labelledby="askt">
+  <p id="askt"></p>
+  <div class="row"><button class="main" id="askyes"></button><button id="askrest"></button><button id="askno">Cancel</button></div>
+</dialog>
+<dialog id="where" aria-labelledby="wheret">
+  <p id="wheret"></p>
+  <div class="row"><input id="wherei" type="text" list="albums" placeholder="Type part of a folder name" aria-label="Folder"><button id="wherepick">Browse...</button></div>
+  <div class="row"><button class="main" id="whereok">Use this folder</button><button id="whereno">Cancel</button></div>
+</dialog>
+<div id="hist" popover aria-label="Your changes"></div>
+<datalist id="albums"></datalist>
+<div id="msg" hidden role="status"></div>
+</body>
+</html>

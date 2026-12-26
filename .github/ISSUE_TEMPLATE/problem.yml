@@ -1,0 +1,33 @@
+name: Something is wrong
+description: Report a problem with OneToKeep
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out private file names, and don't attach files from `%LOCALAPPDATA%\OneToKeep`. This page is public.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you see instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: files
+    attributes:
+      label: Is a file missing or damaged?
+      options: ["No", "Yes", "Not sure"]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: It is behind the gear, under "About and saved data".
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11, 25H2

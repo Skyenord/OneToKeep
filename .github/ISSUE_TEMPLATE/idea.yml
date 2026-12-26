@@ -1,0 +1,11 @@
+name: Idea
+description: Suggest something that would make OneToKeep better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do?
+      description: Tell us about the task, not only the button. It helps to know why.
+    validations:
+      required: true

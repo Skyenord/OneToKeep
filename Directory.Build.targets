@@ -1,0 +1,8 @@
+<Project>
+  <!-- The WebView2 package also brings a WPF control, which this app does not use. -->
+  <Target Name="WithoutWpfControl" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+</Project>

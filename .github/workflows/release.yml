@@ -1,0 +1,32 @@
+# Push a tag such as v0.1.0 to build the release files.
+# The release is made as a draft, so a person checks it before anyone can see it.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Check that the tag matches the version
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "The tag is $env:GITHUB_REF_NAME but Directory.Build.props says $version." }
+      - run: dotnet test OneToKeep.slnx -c Release
+      - run: ./tools/package.ps1
+        shell: pwsh
+      - name: Make a draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME (Get-Item artifacts/*.zip) artifacts/SHA256SUMS.txt --draft --title "OneToKeep $env:GITHUB_REF_NAME" --generate-notes
