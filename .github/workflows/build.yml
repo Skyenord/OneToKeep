@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, mac]
   pull_request:
 
 permissions:
@@ -34,16 +34,30 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - run: dotnet test tests/OneToKeep.Tests -c Release
+      - run: dotnet test tests/OneToKeep.Tests -c Release --logger "console;verbosity=normal"
       - run: dotnet run --project tools/PackageMac -c Release -- artifacts
+        if: ${{ !cancelled() }}
       - name: Start the packed app without a window
+        if: ${{ !cancelled() }}
         run: |
           mkdir try && tar -xzf artifacts/OneToKeep-*-mac-apple-chip.tar.gz -C try --strip-components 1
           try/OneToKeep.app/Contents/MacOS/OneToKeep --serve --data "$PWD/try/data" > try/address &
           for i in $(seq 20); do [ -s try/address ] && break; sleep 1; done
           curl -sSfL -c try/c -b try/c "$(head -1 try/address)" | grep "<title>OneToKeep"
+      - name: Open the window and take a picture of it
+        if: ${{ !cancelled() }}
+        run: |
+          try/OneToKeep.app/Contents/MacOS/OneToKeep --data "$PWD/try/window-data" > try/window.txt 2>&1 &
+          app=$!
+          sleep 15
+          screencapture -x artifacts/window.png || echo "No picture could be taken."
+          cat try/window.txt
+          kill -0 $app && echo "The window stays open." && kill $app
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
           name: OneToKeep-mac
-          path: artifacts/*.tar.gz
+          path: |
+            artifacts/*.tar.gz
+            artifacts/window.png
           if-no-files-found: error
