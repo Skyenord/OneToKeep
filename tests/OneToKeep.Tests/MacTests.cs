@@ -356,7 +356,18 @@ public sealed class MacTests : IDisposable
         {
             string[] mode = readOnly ? ["-readonly"] : [], place = _at != null ? ["-mountpoint", _at] : [];
             string said = Shell("/usr/bin/hdiutil", ["attach", "-nobrowse", .. mode, .. place, _file]);
-            if (!Directory.Exists(Path)) throw new IOException("The test drive did not appear at " + Path + ": " + said);
+            // The folder can be there a moment before the drive is. Writing to it then is refused.
+            for (int i = 0; !IsThere(); i++)
+            {
+                if (i == 300) throw new IOException("The test drive did not appear at " + Path + ": " + said);
+                Thread.Sleep(100);
+            }
+        }
+
+        private bool IsThere()
+        {
+            try { return Directory.Exists(Path) && Native.VolumeRoot(Path).EndsWith(Path, StringComparison.Ordinal); }
+            catch (Exception e) when (Scanner.IsReadError(e)) { return false; }
         }
 
         public void Unplug() => Shell("/usr/bin/hdiutil", "detach", "-force", Path);
