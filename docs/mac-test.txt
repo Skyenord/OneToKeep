@@ -20,7 +20,7 @@ START
 
 TRY THIS WITH "SAMPLE FILES"
   1. Choose folders: pick "Sample files", then search.
-  2. Do the pictures show up? Does the sound play?
+  2. Do the pictures, videos and PDFs show up? Does the sound play?
   3. Click "Show in Finder" on a copy.
   4. Mark a few copies for removal and do the clean-up.
   5. Open the holding folder, then put everything back.
@@ -32,6 +32,7 @@ TRY THIS WITH "SAMPLE FILES"
 
 LATER, AND ONLY LOOKING
   Search your Pictures folder. macOS asks for permission first.
+  During a long search, hide the window for a few minutes. Does it go on?
   The Photos library is left alone on purpose, and the app says so.
   A drive from a Windows computer can be searched, but a Mac can't change it.
 

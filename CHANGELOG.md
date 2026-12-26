@@ -2,6 +2,12 @@
 
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org).
 
+## Not released yet
+
+- A first version for Mac. It still has to be tested on real Macs.
+- A list that was saved on another system is refused with a clear message.
+- Long folder names no longer run under the buttons in **Easy folders**.
+
 ## 0.1.1
 
 - Shows every file that has a copy, also when each drive has only one. Before, those files were hidden behind a filter.

@@ -26,3 +26,24 @@ jobs:
           name: OneToKeep-win-x64
           path: artifacts/*.zip
           if-no-files-found: error
+
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/OneToKeep.Tests -c Release
+      - run: dotnet run --project tools/PackageMac -c Release -- artifacts
+      - name: Start the packed app without a window
+        run: |
+          mkdir try && tar -xzf artifacts/OneToKeep-*-mac-apple-chip.tar.gz -C try --strip-components 1
+          try/OneToKeep.app/Contents/MacOS/OneToKeep --serve --data "$PWD/try/data" > try/address &
+          for i in $(seq 20); do [ -s try/address ] && break; sleep 1; done
+          curl -sSfL -c try/c -b try/c "$(head -1 try/address)" | grep "<title>OneToKeep"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OneToKeep-mac
+          path: artifacts/*.tar.gz
+          if-no-files-found: error

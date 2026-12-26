@@ -13,13 +13,15 @@ internal sealed partial class VideoClips
 
     private static Task<bool> Make(string source, string target)
     {
-        string length = Longest.TotalSeconds.ToString(CultureInfo.InvariantCulture);
-        foreach (string kind in new[] { ".mp4", ".mov" })
+        string[] start = ["--duration", Longest.TotalSeconds.ToString(CultureInfo.InvariantCulture)];
+        // A short video is also tried whole, because not every version of macOS can take only the start.
+        foreach (var (kind, part) in new[] { (".mp4", start), (".mov", start), (".mov", []) })
         {
+            if (part.Length == 0 && new FileInfo(source).Length > 200L << 20) continue;
             string made = target + kind;
             try
             {
-                Desktop.Run(TimeSpan.FromMinutes(2), "/usr/bin/avconvert", "--source", source, "--output", made, "--preset", "Preset640x480", "--duration", length, "--replace");
+                Desktop.Run(TimeSpan.FromMinutes(2), "/usr/bin/avconvert", ["--source", source, "--output", made, "--preset", "Preset640x480", "--replace", .. part]);
                 if (!File.Exists(made) || new FileInfo(made).Length < 1000) continue;
                 File.Move(made, target, overwrite: true);
                 return Task.FromResult(true);

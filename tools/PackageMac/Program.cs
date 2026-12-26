@@ -75,6 +75,7 @@ void MakeApp(string app, string runtime)
     File.WriteAllText(Path.Combine(contents, "PkgInfo"), "APPL????");
     File.WriteAllBytes(Path.Combine(resources, "OneToKeep.icns"), Icon(File.ReadAllBytes(Path.Combine(root, "src", "OneToKeep.App", "app.ico"))));
     foreach (string f in new[] { "LICENSE", "THIRD-PARTY-NOTICES.md" }) File.Copy(Path.Combine(root, f), Path.Combine(licences, f));
+    File.Copy(Path.Combine(root, "licences", "Apache-2.0.txt"), Path.Combine(licences, "Apache-2.0.txt"));
     foreach (var (from, to) in new[] { ("LICENSE.txt", "dotnet-LICENSE.txt"), ("ThirdPartyNotices.txt", "dotnet-ThirdPartyNotices.txt") })
         if (File.Exists(Path.Combine(sdk, from))) File.Copy(Path.Combine(sdk, from), Path.Combine(licences, to));
 }

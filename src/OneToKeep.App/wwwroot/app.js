@@ -15,6 +15,10 @@ const SYSTEM = MAC ? 'macOS' : 'Windows', FINDER = MAC ? 'Finder' : 'File Explor
 /** The part of a path that says which drive it is on. */
 const driveOf = p => MAC ? (/^\/volumes\/[^/]+/i.exec(p) || ['/'])[0] : p.slice(0, 2);
 const short = p => p.split(SEP).filter(Boolean).slice(-2).join(JOIN);
+/** The name of a chosen place where there is little room. */
+const placeName = p => MAC ? p.split(SEP).filter(Boolean).pop() || 'Startup disk' : p;
+/** True when an element shows on the page. Safari knows the question since version 17.4. */
+const isShown = e => e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : e.offsetParent !== null;
 const bare = p => p.endsWith(SEP) ? p.slice(0, -1) : p;
 const day = s => { if (!s) return ''; const [y, m, d] = s.split('-'); return new Date(y, m - 1, d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); };
 const changed = s => 'changed ' + day(s.slice(0, 10)) + (s.length > 10 ? ', ' + s.slice(11, 16) : '');
@@ -85,10 +89,10 @@ addEventListener('focusin', e => lastItem = e.target.closest('#stream [data-k]')
 /** When the button that was used is gone or can't be used any more, its item gets the focus, or else the text at the top of the page or window. */
 function rescue() {
   const a = document.activeElement;
-  if (a && a !== document.body && a.tagName !== 'DIALOG' && !a.disabled && a.checkVisibility({ visibilityProperty: true })) return;
+  if (a && a !== document.body && a.tagName !== 'DIALOG' && !a.disabled && isShown(a)) return;
   const open = ['ask', 'where', 'view', 'xp'].find(d => $(d).open);
   if (open === 'ask' || open === 'where') return;
-  const near = !open && lastItem && lastItem.isConnected && [...lastItem.querySelectorAll('button')].find(b => !b.disabled && b.checkVisibility({ visibilityProperty: true }));
+  const near = !open && lastItem && lastItem.isConnected && [...lastItem.querySelectorAll('button')].find(b => !b.disabled && isShown(b));
   const to = near || (open === 'view' ? $('pos') : open === 'xp' ? $('xt') : mode === 'folders' ? $('detail').querySelector('h2') : $('stream').querySelector('h2, .count, .empty'));
   if (to) focusOn(to);
 }
@@ -136,7 +140,7 @@ async function load() {
   const chosen = $('step').value, option = (v, t) => { const o = el('option', '', t); o.value = v; $('step').append(o); };
   $('step').textContent = '';
   option('', 'Everything');
-  D.steps.forEach((n, i) => option(i, n));
+  D.steps.forEach((n, i) => option(i, placeName(n)));
   if (multi) { option('both', 'On more than one drive'); $('step').lastChild.id = 'both'; }
   if ([...$('step').options].some(o => o.value === chosen)) $('step').value = chosen;
   $('step').hidden = D.steps.length < 2 && !multi;
@@ -359,6 +363,8 @@ function undoLast() {
   else { const y = b.x != null && X.find(x => x.f === b.x); if (y && mode === 'folders') cur = y; refresh(); }
 }
 $('undo').onclick = $('vundo').onclick = $('xundo').onclick = undoLast;
+// A file that is dropped on the window would open in place of this page.
+for (const kind of ['dragover', 'drop']) addEventListener(kind, e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !e.target.matches('input:not([type=checkbox]), textarea') && !$('ask').open && !$('where').open) { e.preventDefault(); undoLast(); } });
 function openLocal(f, n, how) { post('/api/open', { f, n: n || '', mode: how }).then(r => { if (!r.ok) msg(r.message); }).catch(() => msg(SYSTEM + ' could not open that.')); }
 
@@ -1451,7 +1457,7 @@ const samePlace = (a, b) => bare(a).toLowerCase() === bare(b).toLowerCase();
 /** What a place is called in the scene: the drive's own name, or the folder's name. */
 function placeOf(path, drives) {
   const d = drives.find(x => samePlace(x.path, path)), parts = path.split(SEP).filter(Boolean), dr = drives.find(x => driveOf(x.path).toLowerCase() === driveOf(path).toLowerCase());
-  return d ? { path, kind: 'drive', name: d.label || 'Drive ' + bare(path), sub: d.label ? bare(path) : size(d.total) } : { path, kind: 'folder', name: parts[parts.length - 1], sub: 'On ' + (dr && dr.label ? dr.label : parts[0]) };
+  return d && MAC ? { path, kind: 'drive', name: driveOf(path) === '/' ? 'Home folder' : d.label, sub: driveOf(path) === '/' ? d.label : 'External drive' } : d ? { path, kind: 'drive', name: d.label || 'Drive ' + bare(path), sub: d.label ? bare(path) : size(d.total) } : { path, kind: 'folder', name: parts[parts.length - 1], sub: 'On ' + (dr && dr.label ? dr.label : parts[0]) };
 }
 
 async function scanView() {
@@ -1506,7 +1512,7 @@ function choosePlaces(w, drives) {
   }, 'main big');
   const boxes = drives.map(d => {
     const b = btn('', () => places.some(y => samePlace(d.path, y)) ? take(d.path) : add(d.path), 'drive'), t = el('span'), mark = el('i');
-    t.append(el('b', '', (d.label ? d.label + ' ' : '') + '(' + bare(d.path) + ')'), el('small', '', size(d.total - d.free) + ' used of ' + size(d.total)));
+    t.append(el('b', '', !MAC ? (d.label ? d.label + ' ' : '') + '(' + bare(d.path) + ')' : driveOf(d.path) === '/' ? 'Home folder (' + d.label + ')' : d.label), el('small', '', size(d.total - d.free) + ' used of ' + size(d.total)));
     b.append(mark, t);
     return { d, b, mark };
   });

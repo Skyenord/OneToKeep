@@ -93,7 +93,7 @@ public sealed class LocalServer : IDisposable
         }
         catch (HttpListenerException) { } // the page stopped reading, which is normal when skipping through a video
         catch (Exception e) { TryFail(c, e); }
-        finally { try { c.Response.Close(); } catch (Exception e) when (e is HttpListenerException or InvalidOperationException) { } }
+        finally { try { c.Response.Close(); } catch (Exception e) when (e is HttpListenerException or InvalidOperationException or IOException) { } }
     }
 
     private static void TryFail(HttpListenerContext c, Exception e)
@@ -105,7 +105,7 @@ public sealed class LocalServer : IDisposable
             ArgumentException or JsonException or FormatException => 400,
             _ => 500,
         };
-        try { Text(c, code, e.Message); } catch (Exception x) when (x is HttpListenerException or InvalidOperationException) { }
+        try { Text(c, code, e.Message); } catch (Exception x) when (x is HttpListenerException or InvalidOperationException or IOException) { }
     }
 
     private bool IsSecret(string? value) => value != null && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(value), Encoding.UTF8.GetBytes(_secret));

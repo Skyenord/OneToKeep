@@ -48,29 +48,33 @@ internal static class Program
                 Console.WriteLine(server.StartUrl);
                 Thread.Sleep(Timeout.Infinite);
             }
-            ShowWindow(server);
+            ShowWindow(state, server);
         }
         return 0;
     }
 
     /// <summary>Shows the review page, and waits until the window is closed.</summary>
-    private static void ShowWindow(LocalServer server)
+    private static void ShowWindow(AppState state, LocalServer server)
     {
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var window = new PhotinoWindow()
             .SetLogVerbosity(0)
             .SetTitle("OneToKeep")
             .SetUseOsDefaultSize(false)
-            .SetSize(1280, 860)
+            .SetSize(1280, 820)
             .SetMinSize(560, 480)
             .Center()
             .SetDevToolsEnabled(false)
-            .SetContextMenuEnabled(false);
+            .SetContextMenuEnabled(false)
+            .SetGrantBrowserPermissions(false)
+            .SetMediaAutoplayEnabled(true) // "Play all" starts several videos with one click
+            // Moving stops after the current step, and a stopped scan continues quickly next time.
+            .RegisterWindowClosingHandler((_, _) => { state.Dispose(); return false; });
         // The page asks from another thread, and macOS shows dialogs on the main one only.
         server.PickFolders = several =>
         {
             string[]? chosen = null;
-            window.Invoke(() => chosen = window.ShowOpenFolder(several ? "Choose one or more folders" : "Choose a folder", home, several));
+            window.Invoke(() => chosen = window.ShowOpenFolder(several ? "Choose one or more folders (hold Cmd to choose several)" : "Choose a folder", home, several));
             return chosen ?? [];
         };
         server.PickList = save =>

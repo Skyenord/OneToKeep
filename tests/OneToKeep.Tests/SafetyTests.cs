@@ -572,6 +572,17 @@ public sealed class SafetyTests : IDisposable
     }
 
     [Fact]
+    public void A_list_from_another_system_is_refused_with_a_reason()
+    {
+        _box.Write("a.txt", "x"); _box.Write("b.txt", "x");
+        string list = Path.Combine(_box.Root, "x.onetokeep"), other = Path.DirectorySeparatorChar == '/' ? @"D:\Photos" : "/Volumes/Photos";
+        var scan = _box.Scan();
+        JsonStore.Save(list, new SavedList(new ScanResult { Roots = [scan.Roots[0] with { Path = other }], Folders = scan.Folders, Files = scan.Files, Hashes = scan.Hashes }, null));
+        using var state = new AppState(Path.Combine(_box.Root, "app data"), _ => _box.Holding);
+        Assert.Contains("was made on a", Assert.Throws<BusyException>(() => state.OpenList(list)).Message);
+    }
+
+    [Fact]
     public void A_list_from_a_newer_version_is_refused_with_a_reason()
     {
         _box.Write("a.txt", "x"); _box.Write("b.txt", "x");

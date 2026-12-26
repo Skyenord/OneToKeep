@@ -62,7 +62,7 @@ The app is not signed with a paid certificate, so Windows doesn't know it. [Get 
 No. It is free and open source.
 
 **Is there a version for Mac or Linux?**
-No, only for Windows 10 and 11.
+Not yet. A Mac version is being tested.
 
 **My question isn't here.**
 Open an [issue](../../../issues) and ask. Please leave out private file names, because issues are public. For a security problem, follow the [security policy](../SECURITY.md) instead.

@@ -21,6 +21,7 @@ The second line makes sample files with copies to try the app on.
 | `src/OneToKeep.Core` | Scanner, suggestion rules, choices, move, check, restore and the video trimmer |
 | `src/OneToKeep.App` | Window, local server and the page in `wwwroot` (plain HTML, CSS and JavaScript) |
 | `tests/OneToKeep.Tests` | Automated tests |
+| `tests/MacCheck` | A program that runs the same tests on a computer without the .NET SDK |
 | `tools` | Sample file maker and release packaging |
 
 Options of `OneToKeep.exe`:
@@ -32,6 +33,18 @@ Options of `OneToKeep.exe`:
 | `--serve port` | Opens no window, and prints an address to open in a browser. Only for development. |
 
 The page is served on `localhost` with a new secret at each start, so other programs and websites can't use it.
+
+## The Mac version
+
+It is new and has not been released. The same code makes both versions: files that end in `.Mac.cs` or `.Windows.cs` hold what differs, and `MAC` marks small differences in shared files. On a Mac everything below builds the Mac version. On Windows, add `-p:Mac=true` to build it, but it only runs on a Mac.
+
+```bash
+dotnet test tests/OneToKeep.Tests
+dotnet run --project src/OneToKeep.App
+dotnet run --project tools/PackageMac -- artifacts
+```
+
+macOS can't lock a file against other programs, so the Mac version compares the state of a file right before and after each step. `Native.Mac.cs` explains this, and `MacTests.cs` tests it.
 
 ## Rules for the code
 

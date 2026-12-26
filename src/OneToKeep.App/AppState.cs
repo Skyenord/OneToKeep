@@ -191,12 +191,16 @@ public sealed class AppState : IDisposable
 
     // ---- Decisions and rules ----
 
+    private static bool IsFromAnotherSystem(ScanResult s) => ((IEnumerable<ScanRoot?>?)s.Roots ?? []).Any(r => r?.Path is { Length: > 1 } p && (p[0] == '/') != (Path.DirectorySeparatorChar == '/'));
+
     /// <summary>Opens a list that was saved to a file. It takes the place of the current scan.</summary>
     public void OpenList(string path)
     {
         var list = JsonStore.Load<SavedList>(path);
         if (list?.Scan is not { } scan) throw new BusyException("That file is not a OneToKeep list.");
         if (scan.Format > ScanResult.NewestFormat) throw new BusyException("That list was made by a newer version of OneToKeep.");
+        if (IsFromAnotherSystem(scan))
+            throw new BusyException("That list was made on a " + (Path.DirectorySeparatorChar == '/' ? "Windows computer" : "Mac") + ". The same places have other names here, so please search them again.");
         if (!IsSound(scan) || list.Decisions is { Files: null }) throw new BusyException("That file is not a OneToKeep list.");
         lock (_gate)
         {
