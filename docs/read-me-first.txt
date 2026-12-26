@@ -13,8 +13,6 @@ HOW IT WORKS
   If you miss something, "Removed files" puts it back. Files are deleted only
   when you empty the holding folder, and one copy always stays.
 
-  This is an early version. Have a backup of files you care about.
-
 WHERE THE APP KEEPS ITS FILES
   Your list, choices and move log:  %LOCALAPPDATA%\OneToKeep
   Files you moved:                  "OneToKeep Holding" on the same drive

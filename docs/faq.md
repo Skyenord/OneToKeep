@@ -25,7 +25,7 @@ Yes: empty files, links, files that are only in the cloud, and Windows and progr
 ## Is it safe?
 
 **Can it delete my only copy of a file?**
-It is built not to. The app refuses to mark the last copy, compares both copies right before a move, and checks each moved file again. No app is perfect and this is an early version, so have a backup first.
+It is built not to. The app refuses to mark the last copy, compares both copies right before a move, and checks each moved file again.
 
 **Does it delete anything by itself?**
 No. Copies that you remove first move to a holding folder. They are deleted only when you select **Empty holding folder**.

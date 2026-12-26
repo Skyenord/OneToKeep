@@ -14,8 +14,6 @@ HOW IT WORKS
   If you miss something, "Removed files" puts it back. Files are deleted only
   when you empty the holding folder, and one copy always stays.
 
-  This is an early version. Have a backup of files you care about.
-
 GOOD TO KNOW ON A MAC
   Photos, iMovie and similar libraries are left alone.
   Files that are only in iCloud are counted, not downloaded.
