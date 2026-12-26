@@ -28,7 +28,15 @@ jobs:
           if-no-files-found: error
 
   mac:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            chip: apple-chip
+          - os: macos-15-intel
+            chip: intel-chip
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -40,7 +48,7 @@ jobs:
       - name: Start the packed app without a window
         if: ${{ !cancelled() }}
         run: |
-          mkdir try && tar -xzf artifacts/OneToKeep-*-mac-apple-chip.tar.gz -C try --strip-components 1
+          mkdir try && tar -xzf artifacts/OneToKeep-*-mac-${{ matrix.chip }}.tar.gz -C try --strip-components 1
           try/OneToKeep.app/Contents/MacOS/OneToKeep --serve --data "$PWD/try/data" > try/address &
           for i in $(seq 20); do [ -s try/address ] && break; sleep 1; done
           curl -sSfL -c try/c -b try/c "$(head -1 try/address)" | grep "<title>OneToKeep"
@@ -56,7 +64,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: OneToKeep-mac
+          name: OneToKeep-mac-${{ matrix.chip }}
           path: |
             artifacts/*.tar.gz
             artifacts/window.png
