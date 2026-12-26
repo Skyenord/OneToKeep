@@ -97,6 +97,9 @@ internal static class Native
         return GetFileInformationByHandleEx(handle, 0, info, info.Length * sizeof(long)) ? info[3] : 0;
     }
 
+    /// <summary>Every drive has a number on Windows.</summary>
+    internal static bool IsKnownForSure(string path) => true;
+
     /// <summary>Windows gives a file the same number after its drive was unplugged, on every kind of drive.</summary>
     internal static bool KeepsNumbers(SafeFileHandle handle) => true;
 

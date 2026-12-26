@@ -88,13 +88,13 @@ internal static class Native
 
     private static Look LookAt(string path) => TryLookAt(path, out var look) is var error && error == 0 ? look : throw ToException(error, path);
 
-    // "struct statfs" with 64-bit file numbers: flags at 64, the kind of file system at 72, where it is mounted at 88.
-    private readonly record struct Drive(string Root, string Kind, uint Flags);
+    // "struct statfs" with 64-bit file numbers: size of a block at 0, number of blocks at 8, flags at 64, the kind of file system at 72, where it is mounted at 88.
+    private readonly record struct Drive(string Root, string Kind, uint Flags, ulong Size);
 
     private static Drive ReadDrive(byte[] b)
     {
         static string Text(byte[] b, int at, int length) => Encoding.UTF8.GetString(b, at, Array.IndexOf(b, (byte)0, at, length) is var end && end < 0 ? length : end - at);
-        return new Drive(Text(b, 88, 1024), Text(b, 72, 16), BitConverter.ToUInt32(b, 64));
+        return new Drive(Text(b, 88, 1024), Text(b, 72, 16), BitConverter.ToUInt32(b, 64), BitConverter.ToUInt32(b, 0) * BitConverter.ToUInt64(b, 8));
     }
 
     /// <summary>macOS only knows the drive of something that exists. For a file or folder that is gone, the nearest folder above it tells.</summary>
@@ -274,11 +274,19 @@ internal static class Native
     /// <summary>A number that stays the same when the drive is plugged in again. The number macOS gives a drive itself does not.</summary>
     private static uint SerialOf(Drive drive)
     {
-        var b = new byte[64];
-        byte[] id = Ask(drive.Root, 0x40000, b) && b.AsSpan(4, 16).ContainsAnyExcept((byte)0) ? b[4..20] : Encoding.UTF8.GetBytes(drive.Kind + "|" + drive.Root);
-        uint serial = BitConverter.ToUInt32(SHA256.HashData(id));
+        uint serial = BitConverter.ToUInt32(SHA256.HashData(LastingIdOf(drive) ?? Encoding.UTF8.GetBytes(FormattableString.Invariant($"{drive.Kind}|{drive.Root}|{drive.Size}"))));
         return serial == 0 ? 1 : serial;
     }
+
+    /// <summary>The number of the drive itself, or null when it has none that lasts. FAT drives can get another one each time they are plugged in.</summary>
+    private static byte[]? LastingIdOf(Drive drive)
+    {
+        var b = new byte[64];
+        return drive.Kind != "msdos" && Ask(drive.Root, 0x40000, b) && b.AsSpan(4, 16).ContainsAnyExcept((byte)0) ? b[4..20] : null;
+    }
+
+    /// <summary>False when two drives with the same name and size would look the same to this app.</summary>
+    internal static bool IsKnownForSure(string path) => LastingIdOf(DriveOf(path)) != null;
 
     /// <summary>Asks macOS for one fact about a drive.</summary>
     private static bool Ask(string root, uint what, byte[] into) => GetAttributes(root, [5, 0, 0x80000000 | what, 0, 0, 0], into, into.Length, 0) == 0;

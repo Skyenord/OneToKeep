@@ -283,7 +283,12 @@ public sealed class MoveJournal
     private static bool IsRightDrive(MovedItem item)
     {
         if (item.Kind == MoveKind.Folder) return true; // the log does not name the drive of a folder
-        try { return Native.VolumeInfo(Native.VolumeRoot(item.From)).Serial == item.Volume; }
+        try
+        {
+            if (Native.VolumeInfo(Native.VolumeRoot(item.From)).Serial != item.Volume) return false;
+            // Another drive can look the same. The folder that was made for this move is only on the right one.
+            return Native.IsKnownForSure(item.From) || Directory.Exists(PathTools.Long(PathTools.ParentOf(item.Held)));
+        }
         catch (Exception e) when (Scanner.IsReadError(e)) { return false; }
     }
 

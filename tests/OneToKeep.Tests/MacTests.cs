@@ -268,6 +268,25 @@ public sealed class MacTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true)] [InlineData(false)]
+    public void A_cut_while_deleting_on_a_fat_drive_is_settled_only_on_the_right_drive(bool right)
+    {
+        using var drive = new Image(_box, "FAT32");
+        drive.Write("keep/photo.jpg", "x"); string extra = drive.Write("extra/photo.jpg", "x");
+        var mover = new Mover(_box.Journal, Mover.DefaultHoldingRoot);
+        var s = new ReviewSession(new Scanner(new ScanOptions { Roots = [drive.Path] }).Run(), new SuggestionRules(), []);
+        Sandbox.Decide(s, (extra, "r"));
+        mover.Execute(mover.Plan(s), s);
+        mover.Check(Run);
+        string log = Directory.GetFiles(Path.Combine(_box.Data, "moves")).Single(), folder = Path.GetDirectoryName(Run.Items.Single().Held)!;
+        mover.Delete(Run, Mover.ApprovalFor(Run));
+        File.WriteAllLines(log, File.ReadAllLines(log).SkipLast(1)); // "deleting" was written, "deleted" was not
+        if (right) Directory.CreateDirectory(folder); // a real cut leaves the folder of the move; another stick of the same name and size does not have it
+        _box.Reopen();
+        Assert.Equal(right ? MoveState.Deleted : MoveState.Held, Run.Items.Single().State);
+    }
+
+    [Theory]
     [InlineData("FAT32")] [InlineData("ExFAT")]
     public void A_merge_is_undone_after_the_drive_was_unplugged(string kind)
     {
