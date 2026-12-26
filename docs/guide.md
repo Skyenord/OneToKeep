@@ -28,13 +28,15 @@ The button on each copy shows what is going on:
 - **Remove, suggested:** the copy is not marked, but the app suggests to remove it. **Use all suggestions** would mark it.
 - **Will be removed:** the copy is marked and goes in step 3.
 
+You see every copy on every drive. A copy with the label **suggested backup** is on another drive than the copy to keep. The app does not suggest removing it, but you can.
+
 When you mark a copy in **Rows** or in the large view, the other copies of that file are set to stay, except a copy that is still suggested for removal. For the usual case, **Remove the suggested copies** marks all suggested copies of one file, and **Keep all copies** keeps every one. One copy always has to stay.
 
 There are several ways to look at the same copies:
 
 - **Easy folders:** whole folders that are also saved somewhere else, decided with one click.
 - **Rows** and **Gallery:** every item with all of its copies.
-- **More > Folder by folder:** remove a folder's extra copies, merge it into another folder, or keep both. A merge moves the files that are left, except copies that you chose to leave.
+- **More > Folder by folder:** remove a folder's copies, merge it into another folder, or keep both. A merge moves the files that are left, except copies that you chose to leave.
 - **More > Only in temporary folders:** files whose only copies are in temporary folders. Choose where they belong. This is only there when you have such files.
 - **More > One by one:** a large view of each item that you have not decided yet.
 
@@ -103,7 +105,7 @@ You can change these under **Suggestion rules**, behind the gear. Rules change s
 3. A folder with a real name, such as "Wedding", wins over a camera folder, such as "DCIM" or "101MSDCF".
 4. **Folders are judged as a whole.** When every file in a folder also exists in other folders on the same drive, all of that folder is suggested for removal, instead of half of it and half of its twin. A folder with even one file that exists nowhere else is never suggested as a whole.
 5. After that it prefers normal names over "photo (1)" or "photo - Copy", a copy in the folder of its year, and the older file.
-6. **Copies on another drive are treated as backups**, so one copy on each drive is left alone. Two partitions of one disk count as two drives.
+6. **Copies on another drive are treated as backups**, so one copy on each drive is not suggested for removal. It is still shown, with the label **suggested backup**, and you can remove it yourself. Two partitions of one disk count as two drives.
 
 ## Good to know
 

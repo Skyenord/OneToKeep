@@ -2,6 +2,13 @@
 
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org).
 
+## 0.1.1
+
+- Shows every file that has a copy, also when each drive has only one. Before, those files were hidden behind a filter.
+- Labels a copy on another drive as a suggested backup. You can remove it like any other copy.
+- **Explore folder** and **Folder by folder** also offer to remove files whose other copy is on another drive.
+- Adds a page with questions and answers.
+
 ## 0.1.0
 
 First version.

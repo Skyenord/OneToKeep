@@ -12,8 +12,8 @@ It works on your own computer. There is no account and no tracking, and it does 
 
 ## What it does
 
-- **Finds exact copies, whatever they are called.** Files match by their full contents, so a copy is found under another name, in another folder, or on another drive. Photos that only look alike are not matched.
-- **Searches one place or many.** Add any mix of drives and folders. Pause, or stop and continue later.
+- **Finds exact copies of any type of file, whatever they are called.** Files match by their full contents, so a copy is found under another name, in another folder, or on another drive. Photos that only look alike are not matched.
+- **Searches one place or many.** Add any mix of drives and folders, and see every copy across all of them. Pause, or stop and continue later.
 - **Shows copies side by side.** Photos, PDFs, text, sound and video. Play all copies of a video at the same time.
 - **Suggests which copy to keep, and says why.** Use all suggestions with one click, or choose yourself. You can change the rules.
 - **Understands whole folders.** When everything in a folder is also kept somewhere else, it suggests removing that folder as a whole. You can also merge two folders, or keep both.
@@ -42,7 +42,7 @@ You need Windows 10 or 11. The app shows its window with Microsoft Edge WebView2
 The app is not signed with a paid certificate, so Windows may say "Windows protected your PC" the first time. To check that your download is the original, compare its fingerprint with the one in `SHA256SUMS.txt` on the release page:
 
 ```powershell
-Get-FileHash .\OneToKeep-0.1.0-win-x64.zip
+Get-FileHash .\OneToKeep-*-win-x64.zip
 ```
 
 If they match, choose **More info**, then **Run anyway**. On a PC where Smart App Control is on, Windows blocks apps without a paid certificate, and this button is missing.
@@ -57,7 +57,7 @@ If they match, choose **More info**, then **Run anyway**. On a PC where Smart Ap
 
 Use your PC as normal for a while. If you miss something, open **Removed files** and put it back. When you are sure, select **Empty holding folder**. That is when space is freed.
 
-The [guide](docs/guide.md) explains every screen, how suggestions work, and what to know about OneDrive and older videos.
+The [guide](docs/guide.md) explains every screen, how suggestions work, and what to know about OneDrive and older videos. The [questions and answers](docs/faq.md) cover things like which files it works with and whether it can delete something by mistake.
 
 ## What keeps your files safe
 

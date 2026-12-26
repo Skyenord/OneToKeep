@@ -98,7 +98,7 @@ let S = {};               // decisions by file number: 'r' is removed, 'k' was c
 let F = {};               // folder choices by folder number: { outcome, left, note, home }
 let T = {};               // videos to shorten, by group number: { start, end } in seconds
 let G = new Map();        // group -> files that are still in place
-let X = [];               // folders that contain extras
+let X = [];               // folders with copies, other than the one to keep. "extra" counts those that are suggested for removal
 let low = [];             // folder paths in lower case, for searching
 let M = new Set();        // files that "Use all suggestions" decided, and nobody changed since
 let gone = new Set(), multi = false, undo = [], mode = 'scan', lastView = 'rows';
@@ -119,12 +119,12 @@ async function load() {
   G = new Map();
   D.files.forEach((f, i) => { if (gone.has(i)) return; if (!G.has(f[G_])) G.set(f[G_], []); G.get(f[G_]).push(i); });
   for (const [g, ids] of G) if (ids.length < 2) G.delete(g);
-  for (const ids of G.values()) for (const i of ids) {
+  for (const [g, ids] of G) for (const i of ids) {
     const f = D.files[i];
-    if (f[R_] !== EXTRA) continue;
-    if (!folders.has(f[F_])) folders.set(f[F_], { f: f[F_], ids: [], b: 0, keeps: new Map() });
+    if (f[R_] !== EXTRA && (i === lead(g) || f[L_] > 1)) continue;
+    if (!folders.has(f[F_])) folders.set(f[F_], { f: f[F_], ids: [], b: 0, extra: 0, keeps: new Map() });
     const x = folders.get(f[F_]), k = D.files[keeperOf(i)][F_];
-    x.ids.push(i); x.b += f[B_]; x.keeps.set(k, (x.keeps.get(k) || 0) + 1);
+    x.ids.push(i); x.b += f[B_]; x.extra += f[R_] === EXTRA; x.keeps.set(k, (x.keeps.get(k) || 0) + 1);
   }
   X = [...folders.values()].sort((a, b) => b.b - a.b);
   cur = cur && X.find(x => x.f === cur.f) || null;
@@ -132,10 +132,10 @@ async function load() {
   $('step').textContent = '';
   option('', 'Everything');
   D.steps.forEach((n, i) => option(i, n));
-  if (multi) { option('both', 'On more than one drive (backups)'); $('step').lastChild.id = 'both'; }
+  if (multi) { option('both', 'On more than one drive'); $('step').lastChild.id = 'both'; }
   if ([...$('step').options].some(o => o.value === chosen)) $('step').value = chosen;
   $('step').hidden = D.steps.length < 2 && !multi;
-  const kinds = new Set([...G].filter(([g]) => extras(g).length).map(([, ids]) => kind(D.files[ids[0]][N_])));
+  const kinds = new Set([...G.values()].map(ids => kind(D.files[ids[0]][N_])));
   if (type && !kinds.has(type)) type = '';
   [...$('types').children].forEach(b => { b.hidden = b.dataset.t !== '' && !kinds.has(b.dataset.t); b.setAttribute('aria-pressed', b.dataset.t === type); });
   $('albums').textContent = '';
@@ -158,7 +158,10 @@ const extras = g => G.get(g).filter(i => D.files[i][R_] === EXTRA);
 /** Finished when something was decided and no suggestion is open. */
 const settled = g => G.get(g).some(i => S[i]) && !openCount(g);
 const lead = g => G.get(g).find(i => D.files[i][R_] === KEEP) ?? G.get(g)[0];
-const order = g => [...G.get(g)].sort((a, b) => D.files[a][R_] - D.files[b][R_]);
+/** The copy on another drive that is not suggested for removal. It only gets a label, and can be removed like any other copy. */
+const isBackup = id => multi && D.files[id][R_] !== EXTRA && G.has(D.files[id][G_]) && !near1(id, lead(D.files[id][G_]));
+/** The copy to keep first, then the others that are not suggested for removal, so a copy on another drive is easy to see. */
+const order = g => { const at = i => [0, 2, 1][D.files[i][R_]]; return [...G.get(g)].sort((a, b) => at(a) - at(b)); };
 const keepAll = g => { const c = {}; G.get(g).forEach(i => c[i] = 'k'); return c; };
 const left = x => x.ids.filter(i => !S[i]).length;
 /**
@@ -267,7 +270,7 @@ function progress() {
   let total = 0, open = 0, bytes = 0, marked = 0;
   for (const [g, ids] of G) { open += openCount(g); for (const i of ids) { if (D.files[i][R_] === EXTRA) total++; if (S[i] === 'r') { marked++; bytes += D.files[i][B_]; } } }
   const done = total - open;
-  $('prog').textContent = D ? !total ? 'Nothing to decide' : num(done) + ' of ' + num(total) + ' decided' : ''; $('prog').title = bytes ? size(bytes) + ' marked for removal' : '';
+  $('prog').textContent = D ? !total ? G.size ? 'No suggestions' : 'Nothing to decide' : num(done) + ' of ' + num(total) + ' decided' : ''; $('prog').title = bytes ? size(bytes) + ' marked for removal' : '';
   $('bar').style.width = (total ? done / total * 100 : 0) + '%';
   // The way to the next step is on the page where the choices are made, so nobody has to look for it.
   const ready = marked || Object.keys(T).some(g => G.has(+g)) || (D && movingMerges().length > 0);
@@ -472,19 +475,25 @@ function askFolder(text) {
 // ---- Tags: which year folder, which drive, and why ----
 const yearOf = f => (/\\((?:19|20)\d\d)(?=\\|$)/.exec(D.folders[f]) || [])[1] || '';
 const driveName = f => D.drives[D.drive[f]] || D.folders[f].slice(0, 2);
+/** The name of the drive of a folder, for places where the other folder is on another drive. */
+const onDrive = (f, other) => D.drive[f] === D.drive[other] ? '' : driveName(f) + ', ';
 function yearTag(p, folders) {
   const y = [...new Set(folders.map(yearOf).filter(Boolean))].sort();
   if (y.length) { const s = el('span', 'year', y.length > 3 ? y[0] + ' to ' + y[y.length - 1] : y.join(', ')); s.title = 'Year folder'; p.append(s); }
   return p;
 }
-function placeTag(p, f) {
+function placeTag(p, f, id) {
   const b = /\\[^\\]*\b((?:19|20)\d\d)\b[^\\]*\bbackup\b/i.exec(D.folders[f]);
   if (!multi && !b) return p;
   const s = el('span', 'place d' + Math.max(0, D.drive[f]) % 3, (multi ? driveName(f) : '') + (b ? (multi ? ', ' : '') + b[1] + ' backup' : ''));
+  if (id !== undefined && isBackup(id)) { const l = el('span', 'bk', ', suggested backup'); l.hidden = !backupNow(id); s.append(l); }
   s.title = D.folders[f]; p.append(s);
   return p;
 }
+/** The label goes away once this copy, or the one it is a backup of, is marked for removal. */
+const backupNow = id => isBackup(id) && S[id] !== 'r' && S[lead(D.files[id][G_])] !== 'r';
 function whyText(g) {
+  if (!extras(g).length) return G.get(g).some(i => S[i] === 'r') ? '' : (across(G.get(g)) ? 'The copies are on different drives, so the' : 'The') + ' app does not suggest removing any. You still can.';
   const i = G.get(g).find(i => D.files[i][R_] === KEEP && D.files[i][Y_]);
   if (i === undefined || S[i] === 'r') return '';
   const k = D.files[i], copyName = /\(\d+\)|\bcopy\b/i, twin = k[Y_] !== 'name' && !copyName.test(k[N_]) && G.get(g).some(j => j !== i && D.files[j][F_] === k[F_] && copyName.test(D.files[j][N_]));
@@ -543,13 +552,13 @@ const made = new Map(), dirty = new Set();
 function pickItems(all) {
   const s = $('step').value, q = $('q').value.trim().toLowerCase(), hide = $('hide').checked && !all, inFolders = mode === 'folders', by = inFolders ? 'space' : $('sort').value, out = [];
   for (const [g, ids] of G) {
-    const first = D.files[ids[0]], x = extras(g), k = kind(first[N_]);
-    if (s === 'both' ? !across(ids) : !x.length || (s !== '' && !x.some(i => D.step[D.files[i][F_]] == s))) continue;
+    const first = D.files[ids[0]], k = kind(first[N_]);
+    if (s === 'both' ? !across(ids) : s !== '' && !ids.some(i => D.step[D.files[i][F_]] == s)) continue;
     if (!inFolders && (type ? k !== type : k === 'mac')) continue;
     if (hide && settled(g)) continue;
     if (q && !ids.some(i => low[D.files[i][F_]].includes(q) || D.files[i][N_].toLowerCase().includes(q))) continue;
     const l = D.files[lead(g)];
-    out.push([g, by === 'copies' ? ids.length : by === 'new' ? l[M_] : by === 'name' ? l[N_].toLowerCase() : first[B_] * x.length]);
+    out.push([g, by === 'copies' ? ids.length : by === 'new' ? l[M_] : by === 'name' ? l[N_].toLowerCase() : first[B_] * (ids.length - 1)]);
   }
   const way = by === 'name' ? 1 : -1;
   return out.sort((a, b) => a[1] < b[1] ? -way : a[1] > b[1] ? way : 0).map(o => o[0]);
@@ -595,7 +604,7 @@ function row(g) {
     const x = D.files[id], path = D.folders[x[F_]], t = el('div', 'copy'), p = picture(g, () => compare(g)), w = el('div', 'where'), a = path.split('\\').filter(Boolean);
     // The text above can get shorter. Its height stays, so the button does not move away from the mouse.
     const d = removeMark(id, async () => { h.style.minHeight = h.offsetHeight + 'px'; await toggle(id); refresh(); });
-    yearTag(p, [x[F_]]); placeTag(p, x[F_]);
+    yearTag(p, [x[F_]]); placeTag(p, x[F_], id);
     w.append(el('b', '', a[a.length - 1]), el('span', '', a.slice(1, -1).slice(-2).join(' \\ ')));
     if (x[N_] !== f[N_]) w.append(el('div', '', 'Named ' + x[N_]));
     if (x[A_]) w.append(el('div', 'why', 'Added ' + day(x[A_])));
@@ -669,8 +678,8 @@ function scroller(d, box, all, make, count) {
 function stream() {
   const d = clearStream(), rows = mode === 'rows';
   items = pickItems();
-  if (!items.length) { d.append(el('p', 'empty', X.length ? $('hide').checked && !$('q').value.trim() ? 'Nothing is left to decide here. Untick "Hide finished" to see your choices.' : 'Nothing matches. Try another location, type or search word.' : 'No extra copies to review. Copies on another drive are treated as backups; you can change that in the suggestion rules, behind the gear.')); return; }
-  const mac = type || $('q').value ? 0 : [...G].filter(([g, ids]) => kind(D.files[ids[0]][N_]) === 'mac' && extras(g).length).length;
+  if (!items.length) { d.append(el('p', 'empty', G.size ? $('hide').checked && !$('q').value.trim() ? 'Nothing is left to decide here. Untick "Hide finished" to see your choices.' : 'Nothing matches. Try another location, type or search word.' : 'Every file is there only once.')); return; }
+  const mac = type || $('q').value ? 0 : [...G.values()].filter(ids => kind(D.files[ids[0]][N_]) === 'mac').length;
   const hidden = $('hide').checked ? pickItems(true).length - items.length : 0;
   d.append(el('p', 'count', plural(items.length, 'item') + (hidden ? ' left, ' + num(hidden) + ' finished ' + (hidden === 1 ? 'one is' : 'ones are') + ' hidden' : '') + (rows ? '. Each row is one item with all of its copies.' : '. Click a picture to compare its copies.') + (mac ? ' ' + num(mac) + ' more are under Mac files.' : '')));
   scroller(d, el('div', rows ? '' : 'wall'), items, rows ? row : shot, rows ? 15 : 60);
@@ -682,6 +691,7 @@ function sniffing(text) { const p = el('div', 'empty wait'), s = el('div', 'sq d
 // ---- Folders ----
 let cur = null, tab = 'dup', shownList = 150;
 const list = () => keepFocus($('list'), () => null, drawList);
+const copiesIn = x => { const n = x.ids.length; return x.extra === n ? plural(n, 'extra copy', 'extra copies') : !x.extra && x.ids.every(isBackup) ? plural(n, 'suggested backup') : plural(n, 'copy', 'copies') + (x.extra ? ', ' + num(x.extra) + ' suggested for removal' : ''); };
 function drawList() {
   const s = $('step').value, q = $('q').value.trim().toLowerCase(), hide = $('hide').checked;
   const a = X.filter(x => (s === '' || (s === 'both' ? x.ids.some(i => across(group(i))) : D.step[x.f] == s)) && (!q || low[x.f].includes(q) || named(x.ids, q)) && (!hide || left(x) > 0 || x === cur)), L = $('list'), top = L.scrollTop;
@@ -690,19 +700,23 @@ function drawList() {
   a.slice(0, shownList).forEach(x => {
     const b = btn('', () => { cur = x; tab = 'dup'; list(); detail(); const d = $('detail'); if (d.getBoundingClientRect().top >= L.getBoundingClientRect().bottom) d.scrollIntoView(); }, 'fi'), l = left(x), o = { merge: ': merge', both: ': keep both folders' }[(F[x.f] || {}).outcome] || '';
     b.setAttribute('aria-current', cur === x); b.dataset.f = x.f;
-    b.append(el('b', '', short(D.folders[x.f])), el('small', '', plural(x.ids.length, 'extra copy', 'extra copies') + ', ' + size(x.b)), el('small', l ? '' : 'done', l === x.ids.length ? 'Not reviewed' : l ? num(l) + ' left to decide' : 'Finished' + o));
+    b.append(el('b', '', short(D.folders[x.f])), el('small', '', copiesIn(x) + ', ' + size(x.b)), el('small', l ? '' : 'done', l === x.ids.length ? 'Not reviewed' : l ? num(l) + ' left to decide' : 'Finished' + o));
     L.append(b);
   });
   if (a.length > shownList) L.append(btn('Show more folders', () => { shownList += 150; list(); }, 'fi'));
   L.scrollTop = top;
 }
 function plan(x, what, ids) {
-  const ch = {};
+  const ch = {}, inX = new Set(x.ids);
   ids.forEach(i => {
     const g = group(i);
-    if (what === 'remove') { ch[i] = 'r'; if (!g.some(j => j !== i && near1(j, i) && !x.ids.includes(j) && S[j] !== 'r')) ch[keeperOf(i)] = 'k'; }
+    if (what === 'remove') {
+      const k = keeperOf(i), out = g.filter(j => !inX.has(j));
+      ch[i] = 'r';
+      if (!out.some(j => near1(j, i) && S[j] !== 'r')) ch[(near1(k, i) && !inX.has(k) ? k : out.find(j => S[j] !== 'r')) ?? k] = 'k';
+    }
     else if (what === 'both') { ch[i] = 'k'; ch[keeperOf(i)] = 'k'; }
-    else if (what === 'swap') { const mine = g.filter(j => D.files[j][F_] === x.f), k = keeperOf(i); ch[mine[0]] = 'k'; g.forEach(j => { if (j !== mine[0] && near1(j, mine[0]) && D.files[j][L_] < 2 && (D.files[j][R_] !== 2 || j === k)) ch[j] = 'r'; }); }
+    else if (what === 'swap') { const mine = g.filter(j => D.files[j][F_] === x.f), k = keeperOf(i); ch[mine[0]] = 'k'; g.forEach(j => { if (j !== mine[0] && D.files[j][L_] < 2 && (near1(j, mine[0]) ? D.files[j][R_] !== 2 || j === k : isBackup(i) && near1(j, k))) ch[j] = 'r'; }); }
     else { ch[i] = ''; if (S[i] === 'k' && x.ids.every(j => S[j])) g.forEach(j => { if (S[j]) ch[j] = ''; }); } // a decision to keep this folder also decided its copies elsewhere
   });
   return ch;
@@ -780,12 +794,12 @@ function drawDetail() {
   const d = $('detail');
   d.textContent = '';
   if (!cur) {
-    d.append(el('h2', '', 'Choose a folder to start'), el('p', '', 'Each folder on the left contains extra copies of files that are also kept somewhere else. You can decide a whole folder at once, or file by file.'), el('p', '', 'Your choices are saved as you go.'));
+    d.append(el('h2', '', 'Choose a folder to start'), el('p', '', 'Each folder on the left contains files that are also kept somewhere else. You can decide a whole folder at once, or file by file.'), el('p', '', 'Your choices are saved as you go.'));
     return;
   }
-  const x = cur, p = D.folders[x.f], b = el('div', 'box'), u = el('ul'), r = el('div', 'row'), v = F[x.f] || {}, n = x.ids.length, all = D.total[x.f] ?? n;
+  const x = cur, p = D.folders[x.f], b = el('div', 'box'), u = el('ul'), r = el('div', 'row'), v = F[x.f] || {}, n = x.ids.length, all = D.total[x.f] ?? n, pure = x.extra === n;
   d.append(el('h2', '', short(p)), placeTag(yearTag(el('div', 'xy'), [x.f]), x.f), el('div', 'path', p));
-  b.append(el('p', '', (all > n ? num(n) + ' of the ' + num(all) + ' files here ' + (n === 1 ? 'is an extra copy' : 'are extra copies') + '. The rest stays.' : n === 1 ? 'The only file here is an extra copy.' : 'All ' + num(n) + ' files here are extra copies.')));
+  b.append(el('p', '', !pure ? (all > n ? num(n) + ' of the ' + num(all) + ' files here' : n === 1 ? 'The only file here' : 'All ' + num(n) + ' files here') + (n === 1 ? ' also exists' : ' also exist') + ' somewhere else. ' + (x.extra ? 'The app suggests removing ' + num(x.extra) + ' of them.' : x.ids.every(isBackup) ? n === 1 ? 'It is a suggested backup of a file on another drive.' : 'They are suggested backups of files on another drive.' : 'The app does not suggest removing ' + (n === 1 ? 'it.' : 'them.')) : (all > n ? num(n) + ' of the ' + num(all) + ' files here ' + (n === 1 ? 'is an extra copy' : 'are extra copies') + '. The rest stays.' : n === 1 ? 'The only file here is an extra copy.' : 'All ' + num(n) + ' files here are extra copies.')));
   const keeps = [...x.keeps].sort((a, c) => c[1] - a[1]), own = keeps.length === 1 && keeps[0][0] === x.f, now = new Map();
   x.ids.forEach(i => { const k = staysFor(i); if (k !== undefined) { const o = D.files[k][F_]; now.set(o, (now.get(o) || 0) + 1); } });
   const stay = [...now].sort((a, c) => c[1] - a[1]), alone = n - stay.reduce((s, y) => s + y[1], 0);
@@ -796,17 +810,17 @@ function drawDetail() {
   if (stay.length) b.append(u);
   const other = Object.values(plan(x, 'swap', x.ids)).filter(v => v === 'r').length;
   const s = folderSelect(x, 'Folder to merge into'), chosen = v.outcome || (x.ids.every(i => S[i] === 'r') ? 'remove' : x.ids.every(i => S[i] === 'k') ? 'keep' : ''), ways = el('div', 'ways');
-  const way = (what, title, text, extra, run) => { const w = el('div', 'way'), q = btn(title, run, !chosen && what === 'remove' ? 'main' : ''); q.setAttribute('aria-pressed', chosen === what); if (chosen === what) w.classList.add('on'); w.append(q); if (extra) w.append(extra); w.append(el('p', 'path', text)); ways.append(w); };
-  way('remove', n === 1 ? 'Mark the extra copy for removal' : 'Mark the ' + num(n) + ' extra copies for removal', 'Everything else stays in this folder.', null, () => whole('remove'));
-  if (!own) way('merge', 'Merge into', 'The extra copies are marked for removal. The files that are left move into that folder, and this one is removed once it is empty. Copies you chose to leave stay.', s, () => whole('merge', +s.value));
+  const way = (what, title, text, extra, run) => { const w = el('div', 'way'), q = btn(title, run, !chosen && pure && what === 'remove' ? 'main' : ''); q.setAttribute('aria-pressed', chosen === what); if (chosen === what) w.classList.add('on'); w.append(q); if (extra) w.append(extra); w.append(el('p', 'path', text)); ways.append(w); };
+  way('remove', n === 1 ? 'Mark the ' + (pure ? 'extra ' : '') + 'copy for removal' : 'Mark the ' + num(n) + (pure ? ' extra' : '') + ' copies for removal', 'Everything else stays in this folder.', null, () => whole('remove'));
+  if (!own) way('merge', 'Merge into', (pure ? 'The extra copies' : 'These copies') + ' are marked for removal. The files that are left move into that folder, and this one is removed once it is empty. Copies you chose to leave stay.', s, () => whole('merge', +s.value));
   way('both', own ? 'Keep them all' : 'Keep both folders', 'Nothing in this folder changes.', null, () => whole('both'));
   if (left(x) === 0) { const next = X.find(y => y !== x && left(y) > 0 && ($('step').value === '' || D.step[y.f] == $('step').value)); r.append(el('span', 'tag k', 'This folder is finished')); if (next) r.append(btn('Next folder', () => { cur = next; tab = 'dup'; list(); detail(); $('detail').scrollTop = 0; }, 'main')); }
   const rest = el('details'), rr = el('div', 'row'), keepsMost = keeps[0] ? short(D.folders[keeps[0][0]]) : '';
   rest.append(el('summary', '', 'More choices'), rr); rest.open = !!seen.more; rest.ontoggle = () => { if (rest.isConnected) seen.more = rest.open; };
-  if (!own) rr.append(btn('Keep the copies here, mark the other ' + (other === 1 ? 'one' : num(other)) + (keepsMost ? ' in ' + keepsMost + (keeps.length > 1 ? ' and elsewhere' : '') : '') + ' for removal', () => whole('swap')));
+  if (!own && other) rr.append(btn('Keep the copies here, mark the other ' + (other === 1 ? 'one' : num(other)) + (keepsMost ? ' in ' + keepsMost + (keeps.length > 1 ? ' and elsewhere' : '') : '') + ' for removal', () => whole('swap')));
   rr.append(btn('Clear choices', () => whole('clear')), btn('Explore folder', () => explore(x.f)), btn('Open in File Explorer', () => openLocal(x.f, '', 'folder')));
   b.append(ways); if (r.childNodes.length) b.append(r); b.append(rest); d.append(b);
-  const t = el('div', 'tabs'), t1 = btn('Extra copies (' + num(x.ids.length) + ')', () => { tab = 'dup'; detail(); }), t2 = btn('No exact copy' + (x.only ? ' (' + num(x.only.length) + ')' : ''), () => { tab = 'only'; detail(); });
+  const t = el('div', 'tabs'), t1 = btn((pure ? 'Extra copies (' : 'Copies (') + num(n) + ')', () => { tab = 'dup'; detail(); }), t2 = btn('No exact copy' + (x.only ? ' (' + num(x.only.length) + ')' : ''), () => { tab = 'only'; detail(); });
   t1.setAttribute('aria-pressed', tab === 'dup'); t2.setAttribute('aria-pressed', tab === 'only');
   t.append(t1, t2); d.append(t);
   if (tab === 'dup') cards(d, x.ids, id => card(x, id), seen.n, n => seen.n = n); else only(d, x);
@@ -847,11 +861,13 @@ function setMark(b, id) {
   over.textContent = on ? 'Don\'t remove' : '';
   b.setAttribute('aria-label', (on ? 'Will be removed. Select to not remove it' : now.textContent) + ': ' + D.files[id][N_] + ' in ' + short(D.folders[D.files[id][F_]])); b.dataset.f = 'm' + id;
   b.title = fixed ? 'This file has more than one name on the disk, so removing one of them frees no space.' : on ? '' : ONLY_MARKS;
+  const l = b.parentElement && b.parentElement.querySelector('.bk');
+  if (l) l.hidden = !backupNow(id);
 }
 function card(x, id) {
-  const f = D.files[id], k = D.files[staysFor(id) ?? keeperOf(id)], c = el('div', 'card'), pic = placeTag(yearTag(thumb(f[F_], f[N_]), [f[F_]]), f[F_]), t = el('div', 't'), at = x.ids.indexOf(id), all = () => x.ids.map(i => D.files[i][G_]);
+  const f = D.files[id], k = D.files[staysFor(id) ?? keeperOf(id)], c = el('div', 'card'), pic = placeTag(yearTag(thumb(f[F_], f[N_]), [f[F_]]), f[F_], id), t = el('div', 't'), at = x.ids.indexOf(id), all = () => x.ids.map(i => D.files[i][G_]);
   pic.onclick = () => view(all(), at);
-  t.append(el('div', '', f[N_] + ' (' + size(f[B_]) + ')'), el('div', 'path', 'Other copy: ' + short(D.folders[k[F_]]) + ' \\ ' + k[N_]));
+  t.append(el('div', '', f[N_] + ' (' + size(f[B_]) + ')'), el('div', 'path', 'Other copy: ' + onDrive(k[F_], x.f) + short(D.folders[k[F_]]) + ' \\ ' + k[N_]));
   if (moving(f[N_])) t.append(btn('Play all copies', () => view(all(), at, true), 'go'));
   const mark = removeMark(id, async () => { await toggle(id, true); paint(); list(); }), paint = () => { c.className = 'card ' + stateOf(id); setMark(mark, id); };
   c.append(pic, mark, t); paint();
@@ -958,9 +974,9 @@ function media(f, n) {
   else fallback();
   return b;
 }
-function info(f, n, bytes, modified) {
+function info(f, n, bytes, modified, id) {
   const i = el('div', 'info'), r = el('div', 'row'), e = ext(n);
-  i.append(el('b', '', n), placeTag(yearTag(el('div', 'xy'), [f]), f), el('div', 'path', D.folders[f]), el('div', 'path', size(bytes) + ', ' + changed(modified)));
+  i.append(el('b', '', n), placeTag(yearTag(el('div', 'xy'), [f]), f, id), el('div', 'path', D.folders[f]), el('div', 'path', size(bytes) + ', ' + changed(modified)));
   r.append(btn(VID.includes(e) || AUD.includes(e) ? 'Play in Windows' : 'Open in Windows', () => openLocal(f, n, 'open')), btn('Show in File Explorer', () => openLocal(f, n, 'show')), btn('Explore folder', () => explore(f)));
   r.childNodes.forEach(b => labelled(b, n + ' in ' + short(D.folders[f])));
   i.append(r);
@@ -986,13 +1002,13 @@ function draw(decisionsOnly) {
   const video = D.files[ids[0]]; $('cut').hidden = !CUT.includes(ext(video[N_])); $('cut').textContent = T[vl[vi]] ? 'Trimmed to ' + part(T[vl[vi]]) : 'Trim video';
   $('prev').disabled = vi === 0; $('next').disabled = vi >= vl.length - 1;
   const open = openCount(vl[vi]);
-  $('acc').firstChild.data = open ? goText(open) + ', next ' : 'Done, next ';
+  $('acc').firstChild.data = open ? goText(open) + ', next ' : settled(vl[vi]) ? 'Done, next ' : 'Decide later, next ';
   if (!decisionsOnly) { $('panes').textContent = ''; document.querySelector('.vf').style.minHeight = ''; }
   ids.forEach((id, n) => {
     const f = D.files[id], p = decisionsOnly ? $('panes').children[n] : el('div');
     p.className = 'pane ' + stateOf(id);
     if (decisionsOnly) return setMark(p.querySelector('.mark'), id);
-    p.append(media(f[F_], f[N_]), removeMark(id, async () => { const b = document.querySelector('.vf'); b.style.minHeight = b.offsetHeight + 'px'; await toggle(id); draw(true); }), info(f[F_], f[N_], f[B_], f[M_])); $('panes').append(p);
+    p.append(media(f[F_], f[N_]), removeMark(id, async () => { const b = document.querySelector('.vf'); b.style.minHeight = b.offsetHeight + 'px'; await toggle(id); draw(true); }), info(f[F_], f[N_], f[B_], f[M_], id)); $('panes').append(p);
   });
   if (!decisionsOnly) wire();
 }
@@ -1129,9 +1145,9 @@ function sortOut() {
     const id = idAt(f, n), e = { f, n, b, m, cloud, id, to: null, note: 'No other copy found' };
     if (LEFTOVER.includes(n.toLowerCase())) { o.junk++; return; }
     if (id === undefined || D.files[id][B_] !== b || !G.has(D.files[id][G_])) { delete e.id; (HELP.includes(ext(n)) || n.startsWith('._') || !b ? o.help : o.only).push(e); return; }
-    const out = group(id).filter(j => !tree.has(D.files[j][F_])), close = out.filter(j => near1(j, id)), ok = close.filter(j => S[j] !== 'r').sort((a, c) => D.files[a][R_] - D.files[c][R_]);
-    if (ok.length) { e.to = ok[0]; o.dup.push(e); }
-    else { e.note = close.length ? 'The other copy is marked for removal' : out.length ? 'The only other copy is on ' + driveName(D.files[out[0]][F_]) : 'Its copies are all inside this folder'; o.only.push(e); }
+    const out = group(id).filter(j => !tree.has(D.files[j][F_])), ok = out.filter(j => S[j] !== 'r').sort((a, c) => near1(c, id) - near1(a, id) || D.files[a][R_] - D.files[c][R_]);
+    if (ok.length) { e.to = ok[0]; e.far = !near1(ok[0], id); o.dup.push(e); }
+    else { e.note = out.length ? 'The other copy is marked for removal' : 'Its copies are all inside this folder'; o.only.push(e); }
   });
   return o;
 }
@@ -1139,9 +1155,10 @@ function xdraw() { if (xj) keepFocus($('xb'), () => $('xt'), xdrawNow); }
 function xdrawNow() {
   const b = $('xb'), top = b.scrollTop, o = sortOut(), d = o.dup, sum = a => a.reduce((s, e) => s + e.b, 0), n = d.length + o.only.length, h = el('div', 'box');
   const all = d.length && d.every(e => S[e.id] === 'r'), stay = d.filter(e => D.files[e.id][R_] !== EXTRA).length, complete = !o.only.length && !xj.unread && !xj.more, whole = complete && !o.help.length;
+  const far = d.filter(e => e.far).length, elsewhere = far && far === d.length ? ' on another drive.' : ' in another folder.';
   b.textContent = '';
   h.append(placeTag(yearTag(el('div', 'xy'), [xf]), xf), el('div', 'path', D.folders[xf]));
-  h.append(el('p', 'xbig ' + (complete && d.length ? 'ok' : o.only.length ? 'no' : ''), !n ? 'There are no photos, videos or documents here.' : complete ? (n === 1 ? 'The 1 file here also exists' : 'All ' + num(n) + ' files here also exist') + ' in another folder.' : !d.length ? 'Nothing here has a copy in another folder. Keep this one.' : num(d.length) + ' of ' + num(n) + ' files also exist in another folder. ' + (o.only.length === 1 ? '1 does not.' : num(o.only.length) + ' do not.')));
+  h.append(el('p', 'xbig ' + (complete && d.length ? 'ok' : o.only.length ? 'no' : ''), !n ? 'There are no photos, videos or documents here.' : complete ? (n === 1 ? 'The 1 file here also exists' : 'All ' + num(n) + ' files here also exist') + elsewhere : !d.length ? 'Nothing here has a copy in another folder. Keep this one.' : num(d.length) + ' of ' + num(n) + ' files also exist' + elsewhere + ' ' + (o.only.length === 1 ? '1 does not.' : num(o.only.length) + ' do not.')));
   const where = new Map();
   d.forEach(e => { const k = D.files[e.to][F_]; where.set(k, (where.get(k) || 0) + 1); });
   const places = [...where].sort((a, c) => c[1] - a[1]);
@@ -1159,7 +1176,7 @@ function xdrawNow() {
   else if (to != null) h.append(el('p', '', (rest === 1 ? 'The 1 file left' : 'The ' + num(rest) + ' files left') + ' will move to ' + D.folders[to] + (leave ? '. ' + (leave === 1 ? 'The copy' : 'The ' + num(leave) + ' copies') + ' you chose to leave ' + (leave === 1 ? 'stays' : 'stay') + ' here.' : ', and this folder will be removed once it is empty.')));
   else if (d.length && o.only.length && complete === false && !xj.unread && !xj.more && !subs) {
     const q = el('div', 'row'), s = folderSelect({ f: xf, keeps: where }, 'Folder to move them into');
-    q.append(btn('Mark the extra copies for removal, and move ' + (o.only.length === 1 ? 'the 1 left' : 'the ' + num(o.only.length) + ' left'), async () => {
+    q.append(btn('Mark the ' + num(d.length) + ' with copies for removal, and move ' + (o.only.length === 1 ? 'the 1 left' : 'the ' + num(o.only.length) + ' left'), async () => {
       let t = +s.value;
       if (t === -2) t = await askFolder('Which folder should these files go into?');
       if (t == null) return;
@@ -1172,6 +1189,7 @@ function xdrawNow() {
     h.append(q);
   }
   const notes = [];
+  if (far && far < d.length) notes.push('For ' + num(far) + ' of these files, the other copy is on another drive.');
   if (o.help.length) notes.push(plural(o.help.length, 'helper or empty file') + ' without a copy would stay here.');
   if (subs) notes.push('Includes ' + plural(subs, 'subfolder') + '.');
   if (xj.unread) notes.push('Some of it could not be read, so the whole folder cannot be removed.');
@@ -1201,7 +1219,7 @@ function xcard(e) {
   if (!known) p.setAttribute('aria-label', 'Open ' + e.n);
   t.append(el('div', '', e.n + ' (' + size(e.b) + ')'));
   if (e.f !== xf) t.append(el('div', 'path', 'In ' + D.folders[e.f].slice(bare(D.folders[xf]).length + 1)));
-  t.append(e.to == null ? el('span', 'tag', e.note) : el('div', 'path', 'Also in ' + short(D.folders[D.files[e.to][F_]])));
+  t.append(e.to == null ? el('span', 'tag', e.note) : el('div', 'path', 'Also in ' + onDrive(D.files[e.to][F_], e.f) + short(D.folders[D.files[e.to][F_]])));
   if (known && moving(e.n)) t.append(btn('Play all copies', () => view([D.files[e.id][G_]], 0, true), 'go'));
   c.append(p);
   if (e.to != null) { c.classList.add(stateOf(e.id)); c.append(removeMark(e.id, async () => { await toggle(e.id, true); refresh(); })); }
@@ -1232,8 +1250,8 @@ function quickView() {
   const done = x => x.ids.every(i => S[i]), a = quickList().filter(x => matches(x) && !($('hide').checked && done(x)));
   const top = folderRows(a, quickRow, quickList().length ? $('hide').checked && !$('q').value.trim() ? 'Nothing is left to decide here. Untick "Hide finished" to see your choices.' : 'Nothing matches. Try another location or search word.' : 'No folder is a complete copy of files kept somewhere else on the same drive.');
   if (!top) return;
-  const inHere = new Set(quickList().flatMap(x => x.ids));
-  const say = () => { const l = a.filter(x => !done(x)), others = X.reduce((s, x) => s + x.ids.filter(i => !S[i] && !inHere.has(i)).length, 0); top.textContent = l.length ? plural(l.length, 'folder') + ' to go, ' + size(l.reduce((s, x) => s + x.b, 0)) + '. Every file in ' + (l.length === 1 ? 'it' : 'them') + ' also exists in another folder, so you can decide a whole folder at once.' : 'All of these folders are decided.'; if (others > 0) top.textContent += ' ' + plural(others, 'more extra copy is', 'more extra copies are') + ' in other folders. Find ' + (others === 1 ? 'it' : 'them') + ' under Rows.'; };
+  const inHere = new Set(quickList().flatMap(x => x.ids)), spread = [...G.values()].some(across);
+  const say = () => { const l = a.filter(x => !done(x)), others = X.reduce((s, x) => s + x.ids.filter(i => !S[i] && D.files[i][R_] === EXTRA && !inHere.has(i)).length, 0); top.textContent = l.length ? plural(l.length, 'folder') + ' to go, ' + size(l.reduce((s, x) => s + x.b, 0)) + '. Every file in ' + (l.length === 1 ? 'it' : 'them') + ' also exists in another folder, so you can decide a whole folder at once.' : 'All of these folders are decided.'; if (others > 0) top.textContent += ' ' + plural(others, 'more extra copy is', 'more extra copies are') + ' in other folders. Find ' + (others === 1 ? 'it' : 'them') + ' under Rows.'; if (spread) top.textContent += ' Rows also shows every file that is on more than one drive.'; };
   made.set('top', say); say();
 }
 function quickRow(x) {
@@ -1457,7 +1475,7 @@ async function scanView() {
 }
 /** One place or many. The places stand in the picture, and each click on a drive adds it there. */
 function choosePlaces(w, drives) {
-  const p = hero(w, 'Find every copy. Keep the right one.', 'Add one place or many. OneToKeep looks inside and across all of them for identical files. It never syncs, and looking changes nothing.'), sc = scene(), list = el('ul', 'places'), backups = el('p', 'path', 'A copy on another drive counts as a backup and stays, unless you change that in the suggestion rules.');
+  const p = hero(w, 'Find every copy. Keep the right one.', 'Add one place or many. OneToKeep looks inside and across all of them for identical files. It never syncs, and looking changes nothing.'), sc = scene(), list = el('ul', 'places'), backups = el('p', 'path', 'You will see copies across all drives. One copy on each other drive is labelled as a suggested backup, and you can remove any copy you don\'t need.');
   const inside = (a, b) => (bare(a) + '\\').toLowerCase().startsWith((bare(b) + '\\').toLowerCase());
   const add = x => {
     if (places.some(y => samePlace(x, y))) return;
@@ -1507,24 +1525,26 @@ function choosePlaces(w, drives) {
 /** The result comes first: how much was found, how far the person is, and one button to go on. */
 function listReady(w, settings, drives) {
   const c = D.counts, g = el('div', 'stats'), r = el('div', 'row');
-  let extra = 0, bytes = 0, backups = 0, done = 0;
+  let extra = 0, bytes = 0, spread = 0, done = 0;
   const marked = Object.values(S).filter(v => v === 'r').length;
-  for (const [k, ids] of G) { const x = extras(k); extra += x.length; done += x.filter(i => S[i]).length; bytes += x.length * D.files[ids[0]][B_]; if (!x.length) backups++; }
-  const easy = quickList().length, p = !extra ? hero(w, 'No extra copies to review', backups ? 'Every file is there once on each drive. Copies on another drive count as backups.' : 'Every file is there only once.')
+  for (const [k, ids] of G) { const x = extras(k); extra += x.length; done += x.filter(i => S[i]).length; bytes += x.length * D.files[ids[0]][B_]; if (across(ids)) spread++; }
+  const easy = quickList().length, p = !G.size ? hero(w, 'No copies found', 'Every file is there only once.')
+    : !extra ? hero(w, plural(G.size, 'file has', 'files have') + ' more than one copy', spread ? 'The copies are on different drives, so the app does not suggest removing any. You can still remove the ones you don\'t need.' : 'The app does not suggest removing any of them. You can still choose yourself.')
     : done ? hero(w, 'Welcome back', num(done) + ' of ' + num(extra) + ' decided. Everything is saved, and you can stop any time.')
-      : hero(w, num(extra) + ' extra copies found', 'Together they take up ' + size(bytes) + '. Nothing has been changed.');
+      : hero(w, num(extra) + ' extra copies found', 'Together they take up ' + size(bytes) + '. ' + (spread ? plural(spread, 'file is', 'files are') + ' on more than one drive. ' : '') + 'Nothing has been changed.');
   const sc = scene();
   p.append(sc.box);
   sc.set(settings.locations.map(x => placeOf(x, drives)));
   if (extra) {
     if (done === extra && marked) r.append(btn('Next: remove ' + plural(marked, 'copy', 'copies'), () => setMode('sum'), 'main big'), btn('Look at your choices', () => { $('hide').checked = false; setMode(lastView); }));
     else if (done) r.append(btn('Continue', () => setMode(lastView), 'main big'));
-    else r.append(btn(allText(extra), useAll, 'main big'), btn('Let me choose', () => setMode(easy ? 'easy' : 'rows')), el('span', 'path', 'This only marks them and shows you the list. Nothing moves yet, and one copy of every file stays.'));    p.append(r);
-  }
+    else r.append(btn(allText(extra), useAll, 'main big'), btn('Let me choose', () => setMode(easy ? 'easy' : 'rows')), el('span', 'path', 'This only marks them and shows you the list. Nothing moves yet, and one copy of every file stays.'));
+  } else if (G.size) r.append(marked ? btn('Next: remove ' + plural(marked, 'copy', 'copies'), () => setMode('sum'), 'main big') : btn('Choose copies', () => setMode('rows'), 'main big'));
+  if (r.childNodes.length) p.append(r);
   const d = el('details');
   d.append(el('summary', '', 'About this search'), el('p', 'path', D.finished + ', ' + D.steps.join(', ')), g);
   g.append(stat('files looked at', num(c.files)), stat('of files', size(c.bytes)), stat('extra copies', num(extra)), stat('in extra copies', size(bytes)));
-  if (backups) g.append(stat('items with backups only', num(backups)));
+  if (spread) g.append(stat('on more than one drive', num(spread)));
   if (c.hardLinkNames) g.append(stat('extra names of one file', num(c.hardLinkNames)));
   if (c.cloudOnly) g.append(stat('cloud-only files skipped', num(c.cloudOnly)));
   if (c.links) g.append(stat('links skipped', num(c.links)));
@@ -1889,7 +1909,7 @@ async function rules() {
   if (D && D.imported) own = check(panel(w, 'This list came with suggestions', 'They were worked out when the list was made. Untick this to use the rules below instead.'), 'Use the suggestions that came with this list', s.useListSuggestions);
   const p1 = panel(w, 'Folders to keep', 'Copies in these folders are suggested for keeping. One folder per line, the most important first.'), preferred = area(p1, 'Folders to keep', s.preferredFolders, 4);
   const p2 = panel(w, 'Words for temporary folders', 'A copy in a folder with one of these words in its path is the first one suggested for removal. One word or phrase per line.'), words = area(p2, 'Words for temporary folders', s.temporaryWords, 6);
-  const p3 = panel(w, 'Backups', 'Copies on another drive are usually a backup, so one copy on each drive is left alone.'), backups = check(p3, 'Treat copies on different drives as backups', s.otherDrivesAreBackups);
+  const p3 = panel(w, 'Backups', 'Copies on another drive are usually a backup, so one copy on each drive gets the label "suggested backup" and not a suggestion to remove it. You always see it, and can remove it yourself.'), backups = check(p3, 'Treat copies on different drives as backups', s.otherDrivesAreBackups);
   const p4 = panel(w, 'Skip while searching', 'Folders with these names are not looked into. One name per line. Used from the next search.'), skip = area(p4, 'Folder names to skip', s.skipFolderNames, 5), system = check(p4, 'Skip Windows, program folders and system files (recommended)', s.skipSystemFolders);
 }
 

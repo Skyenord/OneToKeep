@@ -23,6 +23,32 @@ public sealed class CleanupTests : IDisposable
     private static void Choose(ReviewSession s, string folder, FolderChoice choice) =>
         s.Decide(new Dictionary<int, string?>(), new Dictionary<int, FolderChoice?> { [s.FolderNumber(folder)] = choice });
 
+    // ---- Copies on two drives ----
+
+    /// <summary>Two places that count as two drives.</summary>
+    private ReviewSession TwoDrives()
+    {
+        var scan = new Scanner(new ScanOptions { Roots = [_box.PathOf("main"), _box.PathOf("other drive")] }).Run();
+        scan.Roots[1] = scan.Roots[1] with { Volume = scan.Roots[0].Volume + 1 };
+        return _box.Session(scan);
+    }
+
+    [Theory]
+    [InlineData("main", "other drive")]
+    [InlineData("other drive", "main")]
+    public void A_copy_can_be_removed_from_either_drive_but_never_from_both(string from, string staysOn)
+    {
+        string gone = _box.Write(from + @"\photo.jpg", "the same contents"), kept = _box.Write(staysOn + @"\photo.jpg", "the same contents");
+        var s = TwoDrives();
+        Assert.DoesNotContain(Role.Extra, s.Roles); // nothing is suggested, and both can be chosen
+        Sandbox.Decide(s, (gone, "r"));
+        Assert.True(s.IsRemoved(Sandbox.Id(s, gone)));
+        Assert.Single(Sandbox.Decide(s, (kept, "r")).LastCopy);
+        Assert.Equal(1, _box.Mover.Execute(_box.Mover.Plan(s), s).Moved);
+        Assert.Equal((1, 0, 0), (_box.Mover.Check(Run).Confirmed, Run.Items.Count(i => i.State == MoveState.Restored), _box.Mover.Check(Run).Waiting));
+        Assert.Equal((false, true), (File.Exists(gone), File.Exists(kept)));
+    }
+
     // ---- Check and delete ----
 
     [Fact]

@@ -210,6 +210,7 @@ td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .play { position: absolute; left: 10px; bottom: 10px; background: #0b0e14d9; color: #fff; border-radius: 8px; padding: 1px 9px; font-size: 15px; }
 .year { position: absolute; top: 10px; right: 10px; z-index: 1; border-radius: 999px; padding: 3px 12px; font-size: 15px; font-weight: 700; background: #0b0e14d9; color: #e6c384; }
 .place { position: absolute; right: 10px; bottom: 10px; z-index: 1; border-radius: 999px; padding: 3px 12px; font-size: 15px; font-weight: 600; background: #0b0e14d9; color: #a9cdf5; }
+.pic .place { max-width: calc(100% - 20px); }
 .place.d1 { color: #d9b8f7; }
 .place.d2 { color: #a7e3d0; }
 .place.both { color: #fff; }

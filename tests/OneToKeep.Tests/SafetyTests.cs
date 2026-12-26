@@ -555,14 +555,15 @@ public sealed class SafetyTests : IDisposable
     }
 
     [Fact]
-    public async Task A_data_file_that_is_open_for_a_moment_is_still_saved()
+    public void A_data_file_that_is_open_for_a_moment_is_still_saved()
     {
         string file = Path.Combine(_box.Root, "settings.json");
         JsonStore.Save(file, new AppSettings { Theme = "dark" });
         var hold = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
-        var free = Task.Run(async () => { await Task.Delay(150); hold.Dispose(); });
+        var free = new Thread(() => { Thread.Sleep(150); hold.Dispose(); }); // its own thread: the shared ones can start too late on a busy computer
+        free.Start();
         JsonStore.Save(file, new AppSettings { Theme = "light" });
-        await free;
+        free.Join();
         Assert.Equal("light", JsonStore.Load<AppSettings>(file)!.Theme);
     }
 
