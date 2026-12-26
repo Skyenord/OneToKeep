@@ -97,6 +97,9 @@ internal static class Native
         return GetFileInformationByHandleEx(handle, 0, info, info.Length * sizeof(long)) ? info[3] : 0;
     }
 
+    /// <summary>Windows gives a file the same number after its drive was unplugged, on every kind of drive.</summary>
+    internal static bool KeepsNumbers(SafeFileHandle handle) => true;
+
     /// <summary>Renames an open file. Never replaces an existing file. Returns 0 or the Windows error code.</summary>
     internal static int RenameWithoutReplacing(SafeFileHandle handle, string destination)
     {

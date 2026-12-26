@@ -307,7 +307,9 @@ public sealed partial class Mover
         using (var held = Native.OpenExclusiveForMove(item.Held))
         {
             var identity = Native.Identify(held);
-            if (identity.Volume != item.Volume || identity.Index != item.Index || RandomAccess.GetLength(held) != item.Size) return "This is not the file that was moved here.";
+            // Where file numbers do not last, an extra copy is always read and compared below. A full video is known by its date, which the trimmed one shares.
+            bool known = identity.Index == item.Index || (!Native.KeepsNumbers(held) && (item.Kind != MoveKind.FullVideo || File.GetLastWriteTimeUtc(held).Ticks == item.TrimmedTime));
+            if (!known || identity.Volume != item.Volume || RandomAccess.GetLength(held) != item.Size) return "This is not the file that was moved here.";
             if (item.Kind == MoveKind.Leftover) return PathTools.IsLeftover(PathTools.NameOf(item.From)) ? Erase(held, item, log) : "This is not a leftover file, so it was not deleted.";
             if (item.Kind == MoveKind.FullVideo)
             {

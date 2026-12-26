@@ -18,7 +18,7 @@ internal static class Native
 {
     internal const string SystemName = "macOS";
 
-    private const int NotThere = 2, NoAccess = 13, NotPermitted = 1, Taken = 17, Invalid = 22, ReadOnlyDrive = 30, NotSupported = 45;
+    private const int NotThere = 2, NoAccess = 13, NotPermitted = 1, Taken = 17, NotAFolder = 20, Invalid = 22, ReadOnlyDrive = 30, NotSupported = 45;
     /// <summary>Not an error number of macOS: the file at this path is not the one that was opened, or it changed.</summary>
     private const int Changed = -1;
 
@@ -97,11 +97,17 @@ internal static class Native
         return new Drive(Text(b, 88, 1024), Text(b, 72, 16), BitConverter.ToUInt32(b, 64));
     }
 
+    /// <summary>macOS only knows the drive of something that exists. For a file or folder that is gone, the nearest folder above it tells.</summary>
     private static Drive DriveOf(string path)
     {
         var b = new byte[4096];
-        if ((Intel ? StatFsIntel(path, b) : StatFsArm(path, b)) != 0) throw ToException(Marshal.GetLastPInvokeError(), path);
-        return ReadDrive(b);
+        string top = PathTools.DriveRoot(path); // never above it, because an unplugged drive would then look like the startup disk
+        for (string at = path; ; at = PathTools.ParentOf(at))
+        {
+            if ((Intel ? StatFsIntel(at, b) : StatFsArm(at, b)) == 0) return ReadDrive(b);
+            int error = Marshal.GetLastPInvokeError();
+            if (error is not (NotThere or NotAFolder) || at.Length <= top.Length) throw ToException(error, path);
+        }
     }
 
     private static Drive DriveOf(SafeFileHandle file)
@@ -151,7 +157,10 @@ internal static class Native
     /// <summary>
     /// When anything about the file last changed, also when a program set the visible date back. 0 when the drive does not keep it.
     /// </summary>
-    internal static long ChangeTime(SafeFileHandle handle) => DriveOf(handle).Kind is "apfs" or "hfs" ? LookAt(handle).Touched : 0;
+    internal static long ChangeTime(SafeFileHandle handle) => KeepsNumbers(handle) ? LookAt(handle).Touched : 0;
+
+    /// <summary>False for drives such as FAT and exFAT, where macOS can give a file another number each time the drive is plugged in.</summary>
+    internal static bool KeepsNumbers(SafeFileHandle handle) => DriveOf(handle).Kind is "apfs" or "hfs";
 
     /// <summary>Renames an open file. Never replaces an existing file. Returns 0 or an error code for <see cref="ToException"/>.</summary>
     internal static int RenameWithoutReplacing(SafeFileHandle handle, string destination)

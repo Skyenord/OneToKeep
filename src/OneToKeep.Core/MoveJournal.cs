@@ -212,7 +212,7 @@ public sealed class MoveJournal
         if (l.At is { } at) item.ChangedUtc = at;
         switch (l.Kind)
         {
-            case "moved": item.State = MoveState.Held; if (l.Index != 0) item.Index = l.Index; break;
+            case "moved": item.State = MoveState.Held; if (l.Index != 0) item.Index = l.Index; if (l.HeldTime != 0) item.HeldTime = l.HeldTime; break;
             case "checked": item.CheckedCopy = l.Kept; item.CheckedCopyTime = l.KeptTime; item.HeldTime = l.HeldTime; item.CheckedCopyChange = l.KeptChange; item.HeldChange = l.HeldChange; item.CheckedUtc = l.At ?? default; break;
             case "trimming": item.NextSize = l.Size; item.TrimmedTime = l.KeptTime; item.TrimmedHash = l.Hash; break;
             case "trimmed": item.TrimmedSize = l.Size; item.TrimmedTime = l.KeptTime; item.TrimmedIndex = l.Index; break;
@@ -249,7 +249,7 @@ public sealed class MoveJournal
             else if (item.State == MoveState.Unclear)
             {
                 bool moved = PathTools.FileExists(item.Held) && (!PathTools.FileExists(item.From) || IsSameFile(item.Held, item));
-                if (moved) Write(log, item, new Line("moved") { Index = IndexOf(item.Held) });
+                if (moved) Write(log, item, NumberAndTime(item.Held));
                 else if (PathTools.FileExists(item.From)) Write(log, item, new Line("not-moved") { Why = "The app was closed before this file was moved." });
                 else item.State = MoveState.Missing;
             }
@@ -288,10 +288,10 @@ public sealed class MoveJournal
     }
 
     /// <summary>The number of a file now, because on FAT and exFAT it changes with the move. 0 when it can not be read.</summary>
-    private static ulong IndexOf(string path)
+    private static Line NumberAndTime(string path)
     {
-        try { using var handle = File.OpenHandle(PathTools.Long(path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); return Native.Identify(handle).Index; }
-        catch (Exception e) when (Scanner.IsReadError(e)) { return 0; }
+        try { using var handle = File.OpenHandle(PathTools.Long(path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); return new Line("moved") { Index = Native.Identify(handle).Index, HeldTime = File.GetLastWriteTimeUtc(handle).Ticks }; }
+        catch (Exception e) when (Scanner.IsReadError(e)) { return new Line("moved"); }
     }
 
     private static bool IsSameFile(string path, MovedItem item)
@@ -299,10 +299,17 @@ public sealed class MoveJournal
         try
         {
             using var handle = File.OpenHandle(PathTools.Long(path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var id = Native.Identify(handle);
-            return id.Volume == item.Volume && id.Index == item.Index;
+            return IsSameFile(handle, item);
         }
         catch (Exception e) when (Scanner.IsReadError(e)) { return false; }
+    }
+
+    /// <summary>True when this is the file that was moved. Where file numbers do not last, its size and date tell.</summary>
+    internal static bool IsSameFile(Microsoft.Win32.SafeHandles.SafeFileHandle file, MovedItem item)
+    {
+        var id = Native.Identify(file);
+        if (id.Volume != item.Volume) return false;
+        return id.Index == item.Index || (!Native.KeepsNumbers(file) && item.HeldTime != 0 && RandomAccess.GetLength(file) == item.Size && File.GetLastWriteTimeUtc(file).Ticks == item.HeldTime);
     }
 
     private static void Write(JsonLines<Line> log, MovedItem item, Line line)
@@ -358,7 +365,7 @@ public sealed class MoveJournal
         /// <summary>Repeats what "moving" said, so one damaged line can't hide a file. On FAT and exFAT drives a file gets another number when it moves, so the new one counts.</summary>
         public void Moved(MovedItem item, Microsoft.Win32.SafeHandles.SafeFileHandle? file) => Write(_log, item, new Line("moved")
         {
-            File = item.FileId, From = item.From, To = item.Held, Kept = item.KeptCopy, Size = item.Size, What = item.Kind, Volume = item.Volume, Index = file == null ? 0 : Native.Identify(file).Index,
+            File = item.FileId, From = item.From, To = item.Held, Kept = item.KeptCopy, Size = item.Size, What = item.Kind, Volume = item.Volume, Index = file == null ? 0 : Native.Identify(file).Index, HeldTime = file == null ? 0 : File.GetLastWriteTimeUtc(file).Ticks,
         });
         public void NotMoved(MovedItem item, string why) => Write(_log, item, new Line("not-moved") { Why = why });
         public void Checked(MovedItem item, string copy, (long Time, long Change) kept, (long Time, long Change) held) => Write(_log, item, new Line("checked") { Kept = copy, KeptTime = kept.Time, HeldTime = held.Time, KeptChange = kept.Change, HeldChange = held.Change });

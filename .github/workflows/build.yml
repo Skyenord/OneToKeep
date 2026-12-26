@@ -65,7 +65,11 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: OneToKeep-mac-${{ matrix.chip }}
-          path: |
-            artifacts/*.tar.gz
-            artifacts/window.png
+          path: artifacts/*.tar.gz
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: window-${{ matrix.chip }}
+          path: artifacts/window.png
+          if-no-files-found: warn

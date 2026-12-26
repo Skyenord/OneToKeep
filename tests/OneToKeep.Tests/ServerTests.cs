@@ -224,7 +224,12 @@ public sealed class ServerTests : IDisposable
         File.WriteAllText(Path.Combine(_box.Root, "secret.txt"), "secret");
         await Scan();
         Assert.Equal("0123456789", await _page.GetStringAsync("/file?f=0&n=x.txt"));
-        foreach (string bad in new[] { "/file?f=0&n=..%5C..%5Csecret.txt", "/file?f=0&n=..", "/file?f=0&n=C%3A%5Csecret.txt", "/file?f=-1&n=x.txt", "/file?f=99&n=x.txt", "/file?f=0&n=x.txt%3Astream", "/file?f=0" })
+#if MAC
+        string[] outside = ["..%2F..%2Fsecret.txt", "%2Fetc%2Fhosts", "x.txt%00"]; // a colon and a backslash are ordinary letters in a name on a Mac
+#else
+        string[] outside = ["..%5C..%5Csecret.txt", "..%2F..%2Fsecret.txt", "C%3A%5Csecret.txt", "x.txt%3Astream"];
+#endif
+        foreach (string bad in outside.Select(n => "/file?f=0&n=" + n).Concat(["/file?f=0&n=..", "/file?f=-1&n=x.txt", "/file?f=99&n=x.txt", "/file?f=0"]))
             Assert.Equal(HttpStatusCode.BadRequest, (await _page.GetAsync(bad)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _page.GetAsync("/file?f=0&n=nothing.txt")).StatusCode);
     }

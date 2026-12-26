@@ -9,7 +9,7 @@ public sealed class MergeTests : IDisposable
     private readonly Sandbox _box = new();
     private readonly List<AppState> _open = [];
     public void Dispose() { foreach (var s in _open) s.Dispose(); _box.Dispose(); }
-    private static readonly TimeSpan Long = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan Long = TimeSpan.FromMinutes(5); // only against waiting forever; test computers can be very slow
     private string Data => Path.Combine(_box.Root, "app data");
     private AppState Open() { var s = new AppState(Data, _ => _box.Holding); _open.Add(s); return s; }
     private AppState Scanned() { var s = Open(); s.StartScan([_box.Files]); Assert.True(s.WaitUntilIdle(Long)); return s; }

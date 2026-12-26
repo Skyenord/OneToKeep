@@ -241,10 +241,56 @@ public sealed class MacTests : IDisposable
         drive.Plug(); _box.Reopen();
         mover = new Mover(_box.Journal, Mover.DefaultHoldingRoot);
         Assert.Equal(2, mover.Check(Run).Confirmed);
+        string known = string.Join("; ", Run.Items.Where(i => i.State == MoveState.Held).Select(i => { using var f = File.OpenHandle(i.Held); return $"log {i.Volume}/{i.Index}, now {Native.Identify(f)}"; }));
         var end = mover.Delete(Run, Mover.ApprovalFor(Run));
-        Assert.True(end.Deleted == 2, string.Join("; ", end.Problems));
+        Assert.True(end.Deleted == 2, string.Join("; ", end.Problems) + " " + known);
         Assert.Equal("the same contents", File.ReadAllText(keep));
         Assert.False(File.Exists(extra) || File.Exists(second));
+    }
+
+    [Theory]
+    [InlineData("FAT32")] [InlineData("ExFAT")] [InlineData("APFS")]
+    public void Another_file_in_the_holding_folder_is_not_deleted_after_the_drive_was_unplugged(string kind)
+    {
+        using var drive = new Image(_box, kind);
+        drive.Write("keep/photo.jpg", "the same contents"); string extra = drive.Write("extra/photo.jpg", "the same contents");
+        var mover = new Mover(_box.Journal, Mover.DefaultHoldingRoot);
+        var s = new ReviewSession(new Scanner(new ScanOptions { Roots = [drive.Path] }).Run(), new SuggestionRules(), []);
+        Sandbox.Decide(s, (extra, "r"));
+        Assert.Equal(1, mover.Execute(mover.Plan(s), s).Moved);
+        Assert.Equal(1, mover.Check(Run).Confirmed);
+        drive.Unplug(); drive.Plug(); _box.Reopen();
+        string held = Run.Items.Single().Held;
+        var date = File.GetLastWriteTimeUtc(held);
+        File.WriteAllText(held, "other, same size!"); File.SetLastWriteTimeUtc(held, date);
+        Assert.Equal(0, new Mover(_box.Journal, Mover.DefaultHoldingRoot).Delete(Run, Mover.ApprovalFor(Run)).Deleted);
+        Assert.Equal("other, same size!", File.ReadAllText(held));
+    }
+
+    [Theory]
+    [InlineData("FAT32")] [InlineData("ExFAT")]
+    public void A_merge_is_undone_after_the_drive_was_unplugged(string kind)
+    {
+        using var drive = new Image(_box, kind);
+        drive.Write("old/photo.jpg", "x"); drive.Write("main/photo.jpg", "x");
+        string only = drive.Write("old/only.jpg", "nowhere else");
+        string data = Path.Combine(_box.Root, "app data");
+        void Wait(AppState a) => Assert.True(a.WaitUntilIdle(TimeSpan.FromMinutes(5)));
+        using (var app = new AppState(data))
+        {
+            app.StartScan([drive.Path]); Wait(app);
+            var now = app.Current();
+            app.Decide(now.Scan.Id, new Dictionary<int, string?>(), new Dictionary<int, FolderChoice?> { [now.FolderNumber(Path.GetDirectoryName(only)!)] = new("merge", "move:" + now.FolderNumber(Path.Combine(drive.Path, "main"))) });
+            app.StartMove(app.MakePlan(now.Scan.Id).Id); Wait(app);
+            Assert.False(File.Exists(only));
+            Assert.True(File.Exists(Path.Combine(drive.Path, "main", "only.jpg")));
+        }
+        drive.Unplug(); drive.Plug();
+        using (var app = new AppState(data))
+        {
+            app.StartRestore(app.Journal.Runs.Single().Id, null); Wait(app);
+            Assert.True(File.Exists(only), string.Join("; ", app.Journal.Runs.Single().Items.Select(i => $"{i.From} {i.State} {i.Reason}")));
+        }
     }
 
     [Fact]

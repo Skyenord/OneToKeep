@@ -313,8 +313,7 @@ public sealed partial class Mover(MoveJournal journal, Func<string, string>? hol
     private static string? RestoreOne(MovedItem item, MoveJournal.Writer log)
     {
         using var held = Native.OpenExclusiveForMove(item.Held);
-        var id = Native.Identify(held);
-        if (item.Kind == MoveKind.Place && (id.Volume != item.Volume || id.Index != item.Index)) throw new IOException("Another file is at " + item.Held + " now, so it was left alone. If a later clean-up moved this file on, put that one back first.");
+        if (item.Kind == MoveKind.Place && !MoveJournal.IsSameFile(held, item)) throw new IOException("Another file is at " + item.Held + " now, so it was left alone. If a later clean-up moved this file on, put that one back first.");
         if (item.Kind == MoveKind.FullVideo) MakeRoom(item, log);
         Directory.CreateDirectory(PathTools.Long(PathTools.ParentOf(item.From)));
         string to = item.From;

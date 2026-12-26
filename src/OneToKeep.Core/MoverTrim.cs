@@ -153,7 +153,17 @@ public sealed partial class Mover
     private static bool IsTrimmed(Microsoft.Win32.SafeHandles.SafeFileHandle file, MovedItem full)
     {
         var id = Native.Identify(file);
-        return id.Volume == full.Volume && id.Index == full.TrimmedIndex && RandomAccess.GetLength(file) == full.TrimmedSize && File.GetLastWriteTimeUtc(file).Ticks == full.TrimmedTime;
+        return id.Volume == full.Volume && RandomAccess.GetLength(file) == full.TrimmedSize && File.GetLastWriteTimeUtc(file).Ticks == full.TrimmedTime
+            && (id.Index == full.TrimmedIndex || (!Native.KeepsNumbers(file) && full.TrimmedHash != null && HashOf(file) == full.TrimmedHash));
+    }
+
+    private static string HashOf(Microsoft.Win32.SafeHandles.SafeFileHandle file)
+    {
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        var block = new byte[1 << 20];
+        long at = 0;
+        for (int n; (n = RandomAccess.Read(file, block, at)) > 0; at += n) hash.AppendData(block, 0, n);
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 
     /// <summary>
