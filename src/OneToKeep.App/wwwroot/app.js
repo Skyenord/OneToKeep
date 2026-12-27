@@ -932,6 +932,14 @@ const ready = m => m.readyState >= 3 && !m.seeking ? null : new Promise(r => {
   m.addEventListener('canplay', done, { once: true }); m.addEventListener(m.tagName === 'VIDEO' ? 'dead' : 'error', done, { once: true });
   m.preload = 'auto';
 });
+/** Keeps a copy in step with the first one. A small gap closes by playing slightly faster or slower, a large one with a jump. */
+function follow(o, first) {
+  if (o.seeking || o.ended) return;
+  const ahead = o.currentTime - first.currentTime, far = Math.abs(ahead) > .4;
+  if (far) o.currentTime = first.currentTime;
+  const rate = first.playbackRate * (far || Math.abs(ahead) < .04 ? 1 : 1 - ahead);
+  if (Math.abs(o.playbackRate - rate) > .01) o.playbackRate = rate;
+}
 // Play all copies of one row right where they are shown. The first copy has the sound.
 let live = null;
 function hush() {
@@ -949,7 +957,7 @@ async function together(ids, pictures, b) {
   await Promise.all(vs.map(ready));
   if (live !== me) return;
   if (vs.some(v => v.readyState < 2)) { hush(); return msg(NO_PLAY); }
-  first.ontimeupdate = () => vs.forEach(o => { if (o !== first && !o.ended && Math.abs(o.currentTime - first.currentTime) > .4) o.currentTime = first.currentTime; });
+  first.ontimeupdate = () => vs.forEach(o => { if (o !== first) follow(o, first); });
   first.onended = hush; b.textContent = 'Stop';
   const r = await Promise.allSettled(vs.map(v => v.play()));
   if (live === me && r.some(x => x.status === 'rejected')) { hush(); msg('The copies could not start. Click Compare to play them.'); }
@@ -1059,7 +1067,7 @@ function wire() {
     m.addEventListener('pause', () => { if (!m.ended) others().forEach(o => { if (!o.paused) o.pause(); }); syncUI(); });
     m.addEventListener('ended', syncUI);
     m.addEventListener('seeking', () => others().forEach(o => { if (Math.abs(o.currentTime - m.currentTime) > .3) o.currentTime = m.currentTime; }));
-    m.addEventListener('timeupdate', () => { if (sync && sync[0] === m && !m.seeking && !m.paused) others().forEach(o => { if (!o.seeking && !o.ended && Math.abs(o.currentTime - m.currentTime) > .4) o.currentTime = m.currentTime; }); });
+    m.addEventListener('timeupdate', () => { if (sync && sync[0] === m && !m.seeking && !m.paused) others().forEach(o => follow(o, m)); });
     m.addEventListener(m.tagName === 'VIDEO' ? 'dead' : 'error', () => setTimeout(syncUI, 0));
   });
   syncUI();
