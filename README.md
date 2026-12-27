@@ -1,6 +1,12 @@
-# OneToKeep
+<h1 align="center">
+  <img src="docs/logo.png" width="128" height="128" alt=""><br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/OneToKeep.App/wwwroot/wordmark.png">
+    <img src="src/OneToKeep.App/wwwroot/wordmark-light.png" width="330" alt="OneToKeep">
+  </picture>
+</h1>
 
-**Find every copy. Keep the right one.**
+<p align="center"><b>Find every copy. Keep the right one.</b></p>
 
 OneToKeep is a free Windows app that finds identical files on your drives, shows the copies side by side, and helps you remove the extra ones safely. It is made for family photos, videos, music and documents that were copied to many places over the years.
 
