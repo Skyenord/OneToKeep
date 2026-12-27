@@ -34,7 +34,7 @@ It works on your own computer. There is no account and no tracking, and it does 
 | --- | --- |
 | ![A video with two handles around the part to keep](docs/trim.jpg) | ![The folders that copies would leave, and one button to remove them](docs/cleanup.jpg) |
 
-The files in these pictures are generated samples.
+The files in these pictures are made-up samples, and the photos were made with AI.
 
 ## Get it
 
