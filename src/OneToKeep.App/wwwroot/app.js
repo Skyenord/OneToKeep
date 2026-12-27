@@ -856,7 +856,6 @@ function removeMark(id, run) {
 function setMark(b, id) {
   const s = stateOf(id), on = s === 'r', fixed = D.files[id][L_] > 1, [now, over] = b.lastChild.children;
   b.className = 'mark ' + s; b.disabled = fixed;
-  b.firstChild.textContent = on ? '\u2715' : '';
   now.textContent = fixed ? 'Always stays' : on ? 'Will be removed' : s === 's1' ? 'Remove, suggested' : 'Remove';
   over.textContent = on ? 'Don\'t remove' : '';
   b.setAttribute('aria-label', (on ? 'Will be removed. Select to not remove it' : now.textContent) + ': ' + D.files[id][N_] + ' in ' + short(D.folders[D.files[id][F_]])); b.dataset.f = 'm' + id;

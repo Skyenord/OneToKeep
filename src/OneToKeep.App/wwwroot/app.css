@@ -221,7 +221,7 @@ td.n { text-align: right; font-variant-numeric: tabular-nums; }
 /* The button that marks a copy, on its picture. */
 .mark, .light .mark { position: absolute; top: 8px; left: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 3px 12px 3px 8px; border: 1px solid #ffffff3d; border-radius: 999px; font-size: 14px; font-weight: 600; background: #0b0e14d9; color: #fff; box-shadow: none; }
 .mark:hover:not(:disabled), .light .mark:hover:not(:disabled) { background: #343b4a; }
-.mark i { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border: 2px solid currentColor; border-radius: 50%; font: 700 11px/1 inherit; }
+.mark i { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border: 2px solid currentColor; border-radius: 50%; }
 .mark .words { display: inline-grid; text-align: left; white-space: nowrap; }
 .mark .words span { grid-area: 1 / 1; }
 .mark .words span + span, .mark.over .words span:first-child { visibility: hidden; }
@@ -230,6 +230,8 @@ td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .mark.s1, .light .mark.s1 { color: #ffab90; border-color: #ffab9080; }
 .mark.r, .light .mark.r, .mark.r:hover:not(:disabled), .light .mark.r:hover:not(:disabled) { background: #ffab90; color: #3a1409; border-color: #ffab90; }
 .mark.r i { background: #a63a1c; border-color: #a63a1c; color: #fff; }
+.mark.r i::before, .mark.r i::after { content: ""; grid-area: 1 / 1; width: 10px; height: 2px; border-radius: 1px; background: currentColor; transform: rotate(45deg); }
+.mark.r i::after { transform: rotate(-45deg); }
 .mark:disabled { opacity: .8; }
 .mark:disabled i { display: none; }
 .pane .mark { position: static; justify-self: start; margin: 12px 14px 0; }
