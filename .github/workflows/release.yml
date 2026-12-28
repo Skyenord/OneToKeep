@@ -44,7 +44,7 @@ jobs:
       - name: Check that the tag matches the version
         shell: pwsh
         run: |
-          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText
           if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "The tag is $env:GITHUB_REF_NAME but Directory.Build.props says $version." }
       - run: dotnet test OneToKeep.slnx -c Release
       - run: ./tools/package.ps1

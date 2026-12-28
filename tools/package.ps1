@@ -2,7 +2,7 @@
 param([string[]]$Runtime = @('win-x64', 'win-arm64'), [string]$Out = (Join-Path (Split-Path $PSScriptRoot) 'artifacts'))
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
-$version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version
+$version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText
 $project = Join-Path $root 'src\OneToKeep.App\OneToKeep.App.csproj'
 $dotnetRoot = Split-Path (Get-Command dotnet).Source
 
