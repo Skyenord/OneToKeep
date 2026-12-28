@@ -472,7 +472,8 @@ public sealed class SafetyTests : IDisposable
         foreach (string host in new[] { "evil.example:" + new Uri(server.Origin).Port, "127.0.0.1:" + new Uri(server.Origin).Port, "localhost" })
         {
             var q = new HttpRequestMessage(HttpMethod.Get, "/api/data"); q.Headers.Host = host;
-            Assert.False((await page.SendAsync(q)).IsSuccessStatusCode, host);
+            try { Assert.False((await page.SendAsync(q)).IsSuccessStatusCode, host); }
+            catch (HttpRequestException) { } // on a Mac, .NET itself refuses a wrong address, and can drop the connection before its answer is read
         }
         Assert.False((await page.PostAsync("/api/move/stop", new StringContent("{}", Encoding.UTF8, "text/plain"))).IsSuccessStatusCode);
         Assert.False((await new HttpClient { BaseAddress = new Uri(server.Origin) }.GetAsync("/api/state")).IsSuccessStatusCode);
