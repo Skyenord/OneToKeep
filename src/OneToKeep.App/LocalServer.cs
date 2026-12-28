@@ -168,7 +168,7 @@ public sealed class LocalServer : IDisposable
             case "/api/pick": return new { available = PickFolders != null, paths = PickFolders?.Invoke(body.TryGetProperty("several", out var several) && several.GetBoolean()) ?? [] };
             case "/api/exists": return new { path = Existing(body.GetProperty("path").GetString()!) };
             case "/api/place": return Place(body.GetProperty("path").GetString()!);
-            case "/api/look": _state.SaveLook(body.TryGetProperty("theme", out var t) ? t.GetString() : null, body.TryGetProperty("view", out var v) ? v.GetString() : null); break;
+            case "/api/look": _state.SaveLook(body.TryGetProperty("theme", out var t) ? t.GetString() : null, body.TryGetProperty("view", out var v) ? v.GetString() : null, body.TryGetProperty("cleanView", out var c) ? c.GetString() : null); break;
             case "/api/holding/open": OpenHolding(body.GetProperty("path").GetString()!); break;
             case "/api/later": _state.RemindLater(); break;
             case "/api/list/open":

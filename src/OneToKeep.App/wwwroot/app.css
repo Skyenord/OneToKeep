@@ -283,6 +283,32 @@ td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .cap.vc button { flex: 1; }
 .shot .cap button { padding: 6px 12px; font-size: 15px; border-radius: 10px; }
 
+/* Clean up: the marked files as pictures or as a list. Nothing here has a guessed height, so the page stays where it was when a file is taken off. */
+.pick { justify-content: space-between; margin: 0 4px 12px; }
+.pick .count { margin: 0; flex: 1 1 300px; }
+.seg { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--well); box-shadow: var(--in); }
+.seg button, .light .seg button { border-color: transparent; background: none; box-shadow: none; padding: 7px 15px; font-size: 16px; color: var(--soft); }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed=true], .light .seg button[aria-pressed=true] { background: var(--gold); color: #20180a; font-weight: 600; }
+.light .seg button[aria-pressed=true] { background: #e6c384; }
+.going .item, .going .shot { content-visibility: visible; }
+.going > .row.more { margin: 14px 0 16px; }
+.going > .wall, .going > .lines { margin-bottom: 16px; }
+.going .cap span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item details .wall { margin-top: 12px; }
+.going .shot { display: flex; flex-direction: column; }
+.going .shot .cap { flex: 1; align-content: space-between; }
+.lines.all { max-height: none; overflow: visible; }
+.lines.all > div { flex-wrap: wrap; }
+.lines.all > div > div { flex: 1 1 320px; }
+.lines.all > div > div::first-line { font-size: 17px; }
+.lines.all .pic, .lines.all .pic img { width: 76px; height: 60px; }
+.lines.all .pic { flex: none; padding: 0; border-radius: 10px; }
+.lines.all .pic img { object-fit: cover; }
+.lines.all .tile { font-size: 15px; }
+.lines.all > div > .does { flex: none; margin-left: auto; }
+.rest { position: absolute; inset: 0; display: grid; place-items: center; background: #0b0e14c7; color: #fff; font-size: 24px; font-weight: 600; }
+
 /* Folders */
 aside { width: 360px; flex: none; display: flex; flex-direction: column; overflow: hidden; }
 #list { overflow: auto; flex: 1; padding: 10px; }

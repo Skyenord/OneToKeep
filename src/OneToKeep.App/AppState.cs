@@ -17,6 +17,8 @@ public sealed record AppSettings
     public string Theme { get; init; } = "dark";
     /// <summary>The tab that was open last.</summary>
     public string? View { get; init; }
+    /// <summary>How the Clean up page shows the files: "folders", "grid" or "list".</summary>
+    public string? CleanView { get; init; }
     /// <summary>The next day to say that removed copies are still waiting in the holding folder.</summary>
     public DateTime? RemindAfterUtc { get; init; }
 
@@ -250,7 +252,7 @@ public sealed class AppState : IDisposable
 
     public void SaveSettings(AppSettings settings)
     {
-        var tidy = settings.Checked() with { Theme = Settings.Theme, View = Settings.View, RemindAfterUtc = Settings.RemindAfterUtc };
+        var tidy = settings.Checked() with { Theme = Settings.Theme, View = Settings.View, CleanView = Settings.CleanView, RemindAfterUtc = Settings.RemindAfterUtc };
         lock (_gate)
         {
             if (_busy != "") throw new BusyException("Rules can be changed when the running task is finished.");
@@ -262,11 +264,11 @@ public sealed class AppState : IDisposable
     }
 
     /// <summary>Remembers how the page looks. Allowed at any time.</summary>
-    public void SaveLook(string? theme, string? view)
+    public void SaveLook(string? theme, string? view, string? cleanView)
     {
         lock (_gate)
         {
-            Settings = Settings with { Theme = theme is "light" or "dark" ? theme : Settings.Theme, View = view is { Length: < 20 } ? view : Settings.View };
+            Settings = Settings with { Theme = theme is "light" or "dark" ? theme : Settings.Theme, View = view is { Length: < 20 } ? view : Settings.View, CleanView = cleanView is "folders" or "grid" or "list" ? cleanView : Settings.CleanView };
             JsonStore.Save(At("settings.json"), Settings);
         }
     }

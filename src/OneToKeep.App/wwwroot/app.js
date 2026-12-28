@@ -573,7 +573,8 @@ function thumb(f, n, plain) {
   else {
     const i = el('img', 'load'); i.alt = '';
     i.dataset.u = fileUrl('/thumb', f, n) + '&s=480'; i.dataset.t = (e || 'file').toUpperCase();
-    b.append(i); near.observe(i);
+    b.append(i);
+    if (mode === 'sum' && got.get(i.dataset.u) === 'ok') show(i, i.dataset.u, true); else near.observe(i); // no second fade when this page is drawn again
   }
   if (VID.includes(e)) b.append(el('span', 'play', 'Video'));
   if (AUD.includes(e)) b.append(el('span', 'play', 'Audio'));
@@ -1696,29 +1697,110 @@ const staysFor = i => {
   return (here.length ? here : g).sort((a, b) => (S[b] === 'k') - (S[a] === 'k') || D.files[a][R_] - D.files[b][R_])[0];
 };
 /** Everything marked for removal, by folder. A folder that goes completely is one entry, together with the folders inside it. */
+let arranged = null; // which folder each file was listed under when the page opened, so nothing jumps to another place when one file is taken off
 function goingFolders() {
-  const root = new Map(), all = new Map();
+  const root = new Map(), all = new Map(), was = arranged || { root: new Map(), at: new Map() };
   quickList().forEach(q => { if (q.ids.every(i => S[i] === 'r')) q.ids.forEach(i => root.set(D.files[i][F_], q.f)); });
   for (const ids of G.values()) for (const i of ids) {
     if (S[i] !== 'r') continue;
-    const f = D.files[i][F_], r = root.get(f) ?? f;
-    if (!all.has(r)) all.set(r, { f: r, whole: root.has(f), ids: [], b: 0, folders: new Set() });
+    const f = D.files[i][F_], r = was.root.get(f) ?? root.get(f) ?? f;
+    if (!all.has(r)) all.set(r, { f: r, whole: true, ids: [], b: 0, folders: new Set() });
     const x = all.get(r);
+    x.whole = x.whole && root.get(f) === r;
     x.ids.push(i); x.b += D.files[i][B_]; x.folders.add(f);
   }
-  return [...all.values()].sort((a, b) => b.b - a.b);
+  const names = new Intl.Collator(undefined, { numeric: true });
+  for (const x of all.values()) x.ids.sort((a, b) => D.files[a][F_] - D.files[b][F_] || names.compare(D.files[a][N_], D.files[b][N_]));
+  const list = [...all.values()].sort((a, b) => (was.at.get(a.f) ?? 1e9) - (was.at.get(b.f) ?? 1e9) || b.b - a.b);
+  if (!arranged) arranged = { root: new Map(list.flatMap(x => [...x.folders].map(f => [f, x.f]))), at: new Map(list.map((x, i) => [x.f, i])) };
+  return list;
 }
 function goingRow(x, only) {
-  const r = el('article', 'item'), h = el('div', 'ih'), m = el('div', 'meta'), n = x.ids.length, total = D.total[x.f] ?? n, d = el('details'), l = el('div', 'lines'), where = new Map(), to = movingMerges().includes(String(x.f)) ? targetOf(x.f) : null;
+  const r = el('article', 'item'), h = el('div', 'ih'), m = el('div', 'meta'), n = x.ids.length, total = [...x.folders].reduce((s, f) => s + (D.total[f] ?? 0), 0) || n, d = el('details'), l = el('div'), where = new Map(), to = movingMerges().includes(String(x.f)) ? targetOf(x.f) : null;
   x.ids.forEach(i => { const k = D.files[staysFor(i)][F_]; where.set(k, (where.get(k) || 0) + 1); });
   m.append(el('h3', '', short(D.folders[x.f])), el('div', '', plural(n, 'file') + ', ' + size(x.b) + '. ' + (x.whole ? 'Everything in this folder is also kept somewhere else.' : total > n ? to != null ? 'The other files here move to ' + short(D.folders[to]) + (D.files.some((f, i) => f[F_] === x.f && !gone.has(i) && staysInMerge(i)) ? ', except the copies you chose to leave.' : '.') : 'The other ' + (total - n === 1 ? 'file' : num(total - n) + ' files') + ' here ' + (total - n === 1 ? 'stays.' : 'stay.') : '')), el('div', 'why', D.folders[x.f]));
   h.append(placeTag(yearTag(el('span', 'xy'), [x.f]), x.f), m, btn(n === 1 ? 'Don\'t remove it' : 'Don\'t remove these', () => { const c = {}, m = {}; x.ids.forEach(i => c[i] = 'k'); x.folders.forEach(f => { if ((F[f] || {}).outcome === 'merge') m[f] = unmerged(f); }); decide(c, m); summary(true); msg('Kept. These files stay where they are.'); }));
   if (!only) h.append(btn(n === 1 ? 'Remove just this copy' : 'Remove just these ' + num(n), async e => { e.target.disabled = true; if (!await startPlan(await makePlan([...x.folders]))) summary(true); }));
   d.append(el('summary', '', n === 1 ? 'Show the file' : 'Show the files'), l);
-  d.ontoggle = () => { if (d.open && !l.childNodes.length) longList(l, x.ids, i => { const f = D.files[i], k = D.files[staysFor(i)]; return line(bare(D.folders[f[F_]]) + SEP + f[N_], 'Kept copy: ' + bare(D.folders[k[F_]]) + SEP + k[N_], labelled(btn('Compare', () => view([f[G_]], 0)), f[N_])); }); };
+  // A few pictures at once, and all of them when the folder is opened.
+  const strip = el('div', 'strip'), fit = Math.min(6, n);
+  sampleOf(x.ids, fit).forEach((i, k) => {
+    const f = D.files[i], p = thumb(f[F_], f[N_]), rest = n > fit && k === fit - 1 ? n - fit + 1 : 0;
+    p.title = f[N_]; p.onclick = () => rest ? d.open = true : view(groupsIn(x.ids), x.ids.indexOf(i));
+    if (rest) { p.append(el('span', 'rest', '+' + num(rest))); p.setAttribute('aria-label', 'Show all ' + num(n) + ' files: ' + short(D.folders[x.f])); }
+    strip.append(p);
+  });
+  const show = () => { strip.hidden = d.open; if (d.open) opened.add(x.f); else opened.delete(x.f); if (d.open && !l.childNodes.length) goingWall(l, x.ids, x.f, 'f' + x.f); };
+  d.open = opened.has(x.f); if (d.open) show(); d.ontoggle = show;
   h.querySelectorAll('button').forEach(b => labelled(b, short(D.folders[x.f]))); d.firstChild.setAttribute('aria-label', d.firstChild.textContent + ': ' + short(D.folders[x.f]));
-  r.append(h, placesRow('Kept in', [...where].sort((a, b) => b[1] - a[1]), 3), d);
+  r.append(h, strip, placesRow('Kept in', [...where].sort((a, b) => b[1] - a[1]), 3), d);
   return r;
+}
+/** Some of the files, spread over all of them. Photos and videos first, because they say the most. */
+function sampleOf(ids, n) {
+  const seen = ids.filter(i => ['photo', 'video'].includes(kind(D.files[i][N_]))), from = seen.length >= n ? seen : [...seen, ...ids.filter(i => !seen.includes(i))];
+  return Array.from({ length: n }, (_, k) => from[seen.length >= n ? Math.floor(k * from.length / n) : k]);
+}
+
+// The files on the Clean up page, in three views. How many are shown and which folders are open stays the same when a choice changes.
+const CLEAN = [['folders', 'By folder'], ['grid', 'Grid'], ['list', 'List']];
+let cleanView = 'folders';
+const opened = new Set(), shownNow = new Map();
+const groupsIn = ids => ids.map(i => D.files[i][G_]);
+/** Adds entries with a button for more. "key" remembers how many there were. */
+function inParts(box, all, make, key, first, count) {
+  const more = btn('', () => add(count)), end = el('div', 'row more');
+  let n = 0;
+  const add = k => { all.slice(n, n + k).forEach(x => box.append(make(x))); n += k; shownNow.set(key, n); end.hidden = n >= all.length; more.textContent = 'Show more (' + num(all.length - n) + ' left)'; };
+  end.append(more); box.after(end); add(Math.max(first, shownNow.get(key) || 0));
+}
+/** Takes one file off the list. It counts as chosen to stay, like everywhere else. */
+function dontRemove(i) {
+  const b = labelled(btn('Don\'t remove', async () => { await toggle(i); await summary(true); msg('Kept. ' + D.files[i][N_] + ' stays where it is.'); }), D.files[i][N_] + ' in ' + short(D.folders[D.files[i][F_]]));
+  b.dataset.one = i;
+  return b;
+}
+function goingWall(parent, ids, root, key) {
+  const box = el('div', 'wall');
+  parent.append(box);
+  inParts(box, ids, i => {
+    const f = D.files[i], k = D.files[staysFor(i)], s = el('div', 'shot'), c = el('div', 'cap vc'), t = el('div'), p = picture(f[G_], () => view(groupsIn(ids), ids.indexOf(i)));
+    p.setAttribute('aria-label', 'Compare ' + f[N_] + ' in ' + short(D.folders[f[F_]])); placeTag(p, f[F_], i);
+    t.append(el('b', '', f[N_]), el('span', '', size(f[B_])));
+    if (f[F_] !== root) t.append(el('span', '', 'In ' + short(D.folders[f[F_]])));
+    t.append(el('span', '', 'Kept in ' + short(D.folders[k[F_]])));
+    t.title = bare(D.folders[f[F_]]) + SEP + f[N_] + '\nKept copy: ' + bare(D.folders[k[F_]]) + SEP + k[N_];
+    c.append(t, dontRemove(i)); s.append(p, c);
+    return s;
+  }, key, 60, 120);
+}
+function goingList(parent, ids) {
+  const box = el('div', 'lines all');
+  parent.append(box);
+  inParts(box, ids, i => {
+    const f = D.files[i], k = D.files[staysFor(i)], p = thumb(f[F_], f[N_]), r = line(f[N_], 'In ' + D.folders[f[F_]]), t = r.firstChild, open = () => view(groupsIn(ids), ids.indexOf(i));
+    p.onclick = open; p.querySelectorAll('.play').forEach(x => x.remove());
+    t.append(document.createElement('br'), el('span', '', 'Kept copy: ' + bare(D.folders[k[F_]]) + SEP + k[N_]));
+    const does = el('div', 'row does');
+    does.append(el('span', '', size(f[B_])), labelled(btn('Compare', open), f[N_]), dontRemove(i)); r.prepend(p); r.append(does);
+    return r;
+  }, 'list', 100, 200);
+}
+/** Everything that is marked for removal, in the view that was used last. */
+function goingPart(w) {
+  const all = goingFolders(), top = el('div', 'row pick'), text = el('p', 'count'), ways = el('div', 'seg'), body = el('div', 'going');
+  const files = () => all.flatMap(x => x.ids);
+  const draw_ = () => {
+    body.textContent = '';
+    [...ways.children].forEach((b, i) => b.setAttribute('aria-pressed', CLEAN[i][0] === cleanView));
+    text.textContent = all.length === 1 ? 'From this folder:' : cleanView === 'folders' ? 'From ' + num(all.length) + ' folders, the largest first. For a small test, remove only one of them.' : 'From ' + num(all.length) + ' folders. Click a picture to compare its copies.';
+    if (cleanView === 'grid') goingWall(body, files(), null, 'grid');
+    else if (cleanView === 'list') goingList(body, files());
+    else { const box = el('div'); body.append(box); inParts(box, all, x => goingRow(x, all.length === 1), 'folders', 10, 50); }
+  };
+  ways.setAttribute('role', 'group'); ways.setAttribute('aria-label', 'Ways to look at these files');
+  CLEAN.forEach(([v, t]) => ways.append(btn(t, () => { if (v === cleanView) return; cleanView = v; look({ cleanView: v }); draw_(); })));
+  top.append(text, ways); w.append(top, body); draw_();
 }
 /** Adds lines, 200 at a time. */
 function longList(box, all, make) {
@@ -1746,6 +1828,8 @@ async function summary(stay) {
   if (!both || mode !== 'sum') return;
   const [status] = both;
   if (status.running) return busyPanel(status);
+  if (!stay) { shownNow.clear(); opened.clear(); arranged = null; }
+  const ones = () => [...$('stream').querySelectorAll('[data-one]')], one = stay ? ones().indexOf(document.activeElement) : -1, filesAt = () => { const p = $('stream').querySelector('.pick'); return p ? p.offsetTop : 0; }, before = filesAt();
   const w = sheet();
   if (status.message) panel(w, 'The last task did not finish', status.message);
   let marked = 0, bytes = 0, open = 0, kept = 0;
@@ -1773,13 +1857,7 @@ async function summary(stay) {
   }
   if (any && kept) p.append(el('p', 'path', plural(kept, 'suggested copy stays', 'suggested copies stay') + ', because of what you chose.'));
   if (any && open) p.append(el('p', 'path', num(open) + (open === 1 ? ' suggestion is' : ' suggestions are') + ' not decided yet. Those copies are not removed, and you can go on with them later.'));
-  if (marked) {
-    const all = goingFolders(), box = el('div'), next = btn('', () => add(50));
-    let n = 0;
-    const add = k => { all.slice(n, n + k).forEach(x => box.append(goingRow(x, all.length === 1))); n += k; next.hidden = n >= all.length; next.textContent = 'Show more folders (' + num(all.length - n) + ' left)'; };
-    w.append(el('p', 'count', all.length === 1 ? 'From this folder:' : 'From ' + num(all.length) + ' folders, the largest first. For a small test, remove only one of them.'), box, next);
-    add(10);
-  }
+  if (marked) goingPart(w);
   w.append(more);
   const homeless = homelessCount();
   if (homeless) {
@@ -1793,7 +1871,8 @@ async function summary(stay) {
   const m = el('details', 'panel again'), steps = el('ol', 'steps');
   STEPS.forEach(([a, b]) => { const l = el('li'); l.append(el('b', '', a + ' '), b); steps.append(l); });
   m.append(el('summary', '', 'How removing works'), steps, el('p', 'path', 'Folders that end up empty are removed too. If you trim a video, the full one also waits in the holding folder.')); w.append(m);
-  if (y) $('stream').scrollTop = y;
+  if (y) $('stream').scrollTop = y + (before && filesAt() ? filesAt() - before : 0); // the text above the files can get longer or shorter
+  if (one >= 0) { const l = ones(); if (l.length) focusOn(l[Math.min(one, l.length - 1)]); }
 }
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 /** Everything was looked at: the button works now, and says exactly what it will do. */
@@ -2042,6 +2121,7 @@ $('step').onchange = $('hide').onchange = $('sort').onchange = apply;
   try { scan = await load(); [settings, move] = await Promise.all([get('/api/settings'), get('/api/move')]); }
   catch (e) { fail('OneToKeep did not answer. Close its window and start it again.'); return; }
   lastView = CHOOSE.includes(settings.view) ? settings.view : D && quickList().length ? 'easy' : 'rows';
+  if (CLEAN.some(([v]) => v === settings.cleanView)) cleanView = settings.cleanView;
   if (Object.keys(S).length) $('hide').checked = true;
   await countHeld();
   setMode(move.running ? 'history' : 'scan');

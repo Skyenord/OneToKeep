@@ -2,6 +2,12 @@
 
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org).
 
+## 0.3.0
+
+- The **Clean up** page shows pictures of the files that will be removed, in three views: **By folder**, **Grid** and **List**. The app remembers the view you used last.
+- **Don't remove**, on each file, takes just that file off the list.
+- The page stays where it was when you take something off the list.
+
 ## 0.2.0
 
 - **A version for Mac**, for macOS 14 and newer, on Apple and Intel chips.

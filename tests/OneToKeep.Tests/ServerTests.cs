@@ -189,6 +189,10 @@ public sealed class ServerTests : IDisposable
         await Post("/api/decide", new { scan, files = new Dictionary<int, string> { [1] = "r" } });
         await Post("/api/look", new { theme = "light", view = "gallery" });
         Assert.Contains("class=\"light\"", await _page.GetStringAsync("/"));
+        await Post("/api/look", new { cleanView = "grid" });
+        await Post("/api/look", new { cleanView = "nothing like this" });
+        await Post("/api/settings", _state.Settings with { CleanView = null }); // saving the rules does not change the view
+        Assert.Equal(("light", "gallery", "grid"), (_state.Settings.Theme, _state.Settings.View, _state.Settings.CleanView));
         _state.SaveList(list);
         using var other = new AppState(Path.Combine(_box.Root, "second"));
         other.OpenList(list);

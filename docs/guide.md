@@ -69,10 +69,21 @@ What you should know:
 
 ## Clean up
 
-This page shows every folder that copies will leave, the largest first, and where the kept copies are. Before the button works, the app makes sure that each file is still in its place.
+![The files that will be removed, shown as a grid of pictures](cleanup-grid.jpg)
+
+This page shows every file that will be removed, and where the kept copies are. Before the button works, the app makes sure that each file is still in its place.
+
+There are three ways to look at the files:
+
+- **By folder:** every folder that copies will leave, the largest first, with a few pictures of each. **Show the files** shows all of them.
+- **Grid:** all files as pictures.
+- **List:** one line for each file, with a small picture and both full paths.
+
+Click a picture to compare its copies.
 
 - **Remove** starts with everything that is marked.
 - **Remove just these**, next to a folder, starts with the marked copies in that folder. The rest stays marked. This is a good first test.
+- **Don't remove**, on a file, takes only that file off the list. It is set to stay.
 - **Don't remove these**, next to a folder, takes those copies off the list. They are set to stay. If the folder was going to be merged, that is cancelled too.
 
 Then this happens:

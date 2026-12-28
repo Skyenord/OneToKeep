@@ -76,7 +76,7 @@ Close the app and replace it with the new one. Your list and choices stay.
 
 1. **Find:** add your drives and folders, and start the search. Searching changes nothing.
 2. **Choose:** select **Use all suggestions**, or select **Remove** on the copies you don't need. This only marks them.
-3. **Clean up:** look at the list, folder by folder, then select **Remove**. For a small test, select **Remove just these** next to one folder. The rest stays marked.
+3. **Clean up:** look at the files that will go, by folder, as a grid of pictures or as a list, then select **Remove**. For a small test, select **Remove just these** next to one folder. The rest stays marked.
 
 Use your computer as normal for a while. If you miss something, open **Removed files** and put it back. When you are sure, select **Empty holding folder**. That is when space is freed.
 
