@@ -57,7 +57,26 @@ internal static class Program
     private static void ShowWindow(AppState state, LocalServer server)
     {
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var window = new PhotinoWindow()
+        // The page saves a choice right after the click. When the window is closed just then, this waits until it is saved.
+        bool saving = false, closing = false, waited = false, done = false;
+        PhotinoWindow window = null!;
+        void Close() => Task.Run(() => { if (!done) window.Invoke(window.Close); });
+        bool MayClose()
+        {
+            if (!saving || waited)
+            {
+                // Moving stops after the current step, and a stopped scan continues quickly next time.
+                if (!done) state.Dispose();
+                return done = true;
+            }
+            if (!closing)
+            {
+                closing = true;
+                Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ => { waited = true; Close(); }); // the page may have stopped
+            }
+            return false;
+        }
+        window = new PhotinoWindow()
             .SetLogVerbosity(0)
             .SetTitle("OneToKeep")
             .SetUseOsDefaultSize(false)
@@ -68,8 +87,9 @@ internal static class Program
             .SetContextMenuEnabled(false)
             .SetGrantBrowserPermissions(false)
             .SetMediaAutoplayEnabled(true) // "Play all" starts several videos with one click
-            // Moving stops after the current step, and a stopped scan continues quickly next time.
-            .RegisterWindowClosingHandler((_, _) => { state.Dispose(); return false; });
+            .RegisterWebMessageReceivedHandler((_, text) => { saving = text == "saving"; if (closing && !saving) Close(); })
+            .RegisterWindowCreatedHandler((_, _) => Desktop.BeforeQuit(MayClose))
+            .RegisterWindowClosingHandler((_, _) => !MayClose());
         // The page asks from another thread, and macOS shows dialogs on the main one only.
         server.PickFolders = several =>
         {

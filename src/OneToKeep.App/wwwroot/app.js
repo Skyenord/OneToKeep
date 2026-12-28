@@ -216,7 +216,12 @@ function refusedLocally(ch) {
   return { last, linked };
 }
 function saved() { return saving || Promise.resolve(); }
-function save() { return saving = saving || saveAll().finally(() => saving = null); }
+/** The Mac window waits for this when it is closed right after a click. The Windows window asks the page instead. */
+const tellWindow = text => { try { if (window.external && window.external.sendMessage) window.external.sendMessage(text); } catch (e) { } };
+function save() {
+  if (!saving) { tellWindow('saving'); saving = saveAll().finally(() => { saving = null; tellWindow('saved'); }); }
+  return saving;
+}
 async function saveAll() {
   $('sv').textContent = 'Saving...';
   while (unsaved()) {
