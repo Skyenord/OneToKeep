@@ -6,7 +6,7 @@ Thank you for helping. Problem reports, ideas and pull requests are all welcome.
 
 ## Get started
 
-You need Windows and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+You need Windows or a Mac, and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ```powershell
 dotnet test OneToKeep.slnx
@@ -36,7 +36,7 @@ The page is served on `localhost` with a new secret at each start, so other prog
 
 ## The Mac version
 
-It is new and has not been released. The same code makes both versions: files that end in `.Mac.cs` or `.Windows.cs` hold what differs, and `MAC` marks small differences in shared files. On a Mac everything below builds the Mac version. On Windows, add `-p:Mac=true` to build it, but it only runs on a Mac.
+The same code makes both versions: files that end in `.Mac.cs` or `.Windows.cs` hold what differs, and `MAC` marks small differences in shared files. On a Mac everything below builds the Mac version. On Windows, add `-p:Mac=true` to build it, but it only runs on a Mac.
 
 ```bash
 dotnet test tests/OneToKeep.Tests
@@ -61,7 +61,7 @@ Changes to `OneToKeep.Core` need a test. Builds treat warnings as errors. Please
 ## Make a release
 
 1. Change `Version` in `Directory.Build.props`, and add the version to `CHANGELOG.md`.
-2. Push a tag such as `v0.1.0`. GitHub tests it, builds the zip files and makes a draft release.
+2. Push a tag such as `v0.1.0`. GitHub tests it on Windows and on Macs, builds the files for both, and makes a draft release.
 3. Check the draft, then publish it.
 
-To build the same files on your PC, run `powershell -ExecutionPolicy Bypass -File tools/package.ps1`. They appear in `artifacts`.
+To build the Windows files on your PC, run `powershell -ExecutionPolicy Bypass -File tools/package.ps1`. They appear in `artifacts`.

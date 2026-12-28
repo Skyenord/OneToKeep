@@ -10,7 +10,31 @@ permissions:
   contents: write
 
 jobs:
+  mac:
+    strategy:
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/OneToKeep.Tests -c Release
+      # One Mac makes the files for both processor types.
+      - run: dotnet run --project tools/PackageMac -c Release -- artifacts
+        if: matrix.os == 'macos-latest'
+      - uses: actions/upload-artifact@v7
+        if: matrix.os == 'macos-latest'
+        with:
+          name: mac
+          path: artifacts/*.tar.gz
+          if-no-files-found: error
+
   release:
+    needs: mac
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -25,8 +49,15 @@ jobs:
       - run: dotnet test OneToKeep.slnx -c Release
       - run: ./tools/package.ps1
         shell: pwsh
+      - uses: actions/download-artifact@v8
+        with:
+          name: mac
+          path: artifacts
+      - name: Add the Mac files to the checksums
+        shell: pwsh
+        run: Get-ChildItem artifacts/*.tar.gz | Sort-Object Name | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name } | Add-Content artifacts/SHA256SUMS.txt -Encoding ascii
       - name: Make a draft release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME (Get-Item artifacts/*.zip) artifacts/SHA256SUMS.txt --draft --title "OneToKeep $env:GITHUB_REF_NAME" --generate-notes
+        run: gh release create $env:GITHUB_REF_NAME (Get-Item artifacts/*.zip) (Get-Item artifacts/*.tar.gz) artifacts/SHA256SUMS.txt --draft --title "OneToKeep $env:GITHUB_REF_NAME" --generate-notes

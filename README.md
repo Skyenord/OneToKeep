@@ -8,7 +8,7 @@
 
 <p align="center"><b>Find every copy. Keep the right one.</b></p>
 
-OneToKeep is a free Windows app that finds identical files on your drives, shows the copies side by side, and helps you remove the extra ones safely. It is made for family photos, videos, music and documents that were copied to many places over the years.
+OneToKeep is a free app for Windows and Mac that finds identical files on your drives, shows the copies side by side, and helps you remove the extra ones safely. It is made for family photos, videos, music and documents that were copied to many places over the years.
 
 ![The first screen: three places, and a squirrel that looks for copies in them](docs/find.jpg)
 
@@ -40,6 +40,8 @@ The files in the video and the pictures are made-up samples. Their photos and vi
 
 ## Get it
 
+### Windows
+
 1. Download the zip file from the [latest release](../../releases/latest). Most PCs need `win-x64`. Choose `win-arm64` for a PC with an ARM processor, such as a Snapdragon.
 2. Extract the zip file, then start `OneToKeep.exe`. There is nothing to install.
 
@@ -53,7 +55,22 @@ Get-FileHash .\OneToKeep-*-win-x64.zip
 
 If they match, choose **More info**, then **Run anyway**. On a PC where Smart App Control is on, Windows blocks apps without a paid certificate, and this button is missing.
 
-**To update,** close the app and replace its folder with the new one. Your list and choices stay.
+### Mac
+
+1. Download the `.tar.gz` file from the [latest release](../../releases/latest). Choose `mac-apple-chip` for a Mac with an M chip, or `mac-intel-chip` for one with an Intel processor. **About This Mac**, in the Apple menu, shows which one you have.
+2. Double-click the file to extract it, then move OneToKeep to your Applications folder and open it.
+
+You need macOS 14 or newer. The app is not signed with a paid Apple certificate, so macOS blocks it the first time. Open **System Settings > Privacy & Security**, scroll down, and choose **Open Anyway**. To check your download first, compare its fingerprint with the one in `SHA256SUMS.txt`:
+
+```bash
+shasum -a 256 ~/Downloads/OneToKeep-*-mac-*.tar.gz
+```
+
+The Mac version runs the same automatic file-safety tests as the Windows version, on both kinds of Mac. It is new, so please [report](../../issues) anything that looks wrong.
+
+### Update
+
+Close the app and replace it with the new one. Your list and choices stay.
 
 ## Use it
 
@@ -61,7 +78,7 @@ If they match, choose **More info**, then **Run anyway**. On a PC where Smart Ap
 2. **Choose:** select **Use all suggestions**, or select **Remove** on the copies you don't need. This only marks them.
 3. **Clean up:** look at the list, folder by folder, then select **Remove**. For a small test, select **Remove just these** next to one folder. The rest stays marked.
 
-Use your PC as normal for a while. If you miss something, open **Removed files** and put it back. When you are sure, select **Empty holding folder**. That is when space is freed.
+Use your computer as normal for a while. If you miss something, open **Removed files** and put it back. When you are sure, select **Empty holding folder**. That is when space is freed.
 
 The [guide](docs/guide.md) explains every screen, how suggestions work, and what to know about OneDrive and older videos. The [questions and answers](docs/faq.md) cover things like which files it works with and whether it can delete something by mistake.
 
@@ -84,7 +101,7 @@ The [guide](docs/guide.md) explains every screen, how suggestions work, and what
 | Files you moved | `OneToKeep Holding` on the same drive | Use **Removed files** in the app. |
 | A helper file of the .NET runtime | `%TEMP%\.net\OneToKeep` | Yes, while the app is closed. |
 
-**About and saved data**, behind the gear, opens the first folder and can delete the previews.
+On a Mac, the first folder is `~/Library/Application Support/OneToKeep`, and there is no helper file.
 
 **To remove OneToKeep:** put back or delete the files that wait in a holding folder. Then delete the app and the folders in this table.
 

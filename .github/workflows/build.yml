@@ -52,6 +52,13 @@ jobs:
           try/OneToKeep.app/Contents/MacOS/OneToKeep --serve --data "$PWD/try/data" > try/address &
           for i in $(seq 20); do [ -s try/address ] && break; sleep 1; done
           curl -sSfL -c try/c -b try/c "$(head -1 try/address)" | grep "<title>OneToKeep"
+      - name: Check the signature of the packed app
+        if: ${{ !cancelled() }}
+        run: |
+          codesign --verify --deep --strict --verbose=2 try/OneToKeep.app
+          codesign -dv try/OneToKeep.app
+          # Without a paid certificate, Gatekeeper refuses it at first. This shows the reason.
+          spctl --assess --verbose=4 try/OneToKeep.app || true
       - name: Open the window and take a picture of it
         if: ${{ !cancelled() }}
         run: |

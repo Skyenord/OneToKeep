@@ -2,9 +2,13 @@
 
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org).
 
-## Not released yet
+## 0.2.0
 
-- A first version for Mac. It still has to be tested on real Macs.
+- **A version for Mac**, for macOS 14 and newer, on Apple and Intel chips.
+- Choices made right before the window is closed are saved. Before, some could be lost.
+- **Clear all choices**, on the **Find** page, takes off every mark, trim and folder choice. You can undo it.
+- The **Find** page shows your saved choices also when you made them all by hand.
+- Copies of a video stay closer in step when they play together, and pictures line up when copies are compared.
 - A list that was saved on another system is refused with a clear message.
 - Long folder names no longer run under the buttons in **Easy folders**.
 

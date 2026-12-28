@@ -20,7 +20,7 @@ Yes. Add as many drives and folders as you like. It looks for copies inside each
 The file is also on another drive. That is often a backup you want, so the app shows the copy but does not suggest removing it. It is only a label: you can select **Remove** on any copy, on any drive, as long as one stays. To see only these files, open the list that says **Everything** and pick **On more than one drive**. To get suggestions for them too, go to **Suggestion rules**, behind the gear, and untick **Treat copies on different drives as backups**.
 
 **Are any files skipped?**
-Yes: empty files, links, files that are only in the cloud, and Windows and program folders.
+Yes: empty files, links, files that are only in the cloud, and system and program folders. On a Mac, the libraries of Photos, iMovie and similar apps are also left alone.
 
 ## Is it safe?
 
@@ -58,11 +58,14 @@ Yes, for MP4, MOV and M4V videos that have at least one copy, and without losing
 **Why does Windows show a warning when I start it?**
 The app is not signed with a paid certificate, so Windows doesn't know it. [Get it](../README.md#get-it) explains how to check that your download is the original.
 
+**Why does my Mac block it?**
+For the same reason: there is no paid Apple certificate. Open **System Settings > Privacy & Security**, scroll down, and choose **Open Anyway**.
+
 **Does it cost anything?**
 No. It is free and open source.
 
 **Is there a version for Mac or Linux?**
-Not yet. A Mac version is being tested.
+There is a Mac version for macOS 14 and newer. See [Get it](../README.md#mac). There is none for Linux.
 
 **My question isn't here.**
 Open an [issue](../../../issues) and ask. Please leave out private file names, because issues are public. For a security problem, follow the [security policy](../SECURITY.md) instead.

@@ -78,6 +78,14 @@ void MakeApp(string app, string runtime)
     File.Copy(Path.Combine(root, "licences", "Apache-2.0.txt"), Path.Combine(licences, "Apache-2.0.txt"));
     foreach (var (from, to) in new[] { ("LICENSE.txt", "dotnet-LICENSE.txt"), ("ThirdPartyNotices.txt", "dotnet-ThirdPartyNotices.txt") })
         if (File.Exists(Path.Combine(sdk, from))) File.Copy(Path.Combine(sdk, from), Path.Combine(licences, to));
+    // Without a signature over the whole app, macOS can call a downloaded app damaged and offer no way to open it. Only a Mac can add it.
+    if (!OperatingSystem.IsMacOS()) { Console.WriteLine($"{runtime}: made without a signature over the whole app. Make the files for a release on a Mac."); return; }
+    foreach (string[] a in new[] { new[] { "--force", "--deep", "--sign", "-", app }, ["--verify", "--deep", "--strict", app] })
+    {
+        using var p = Process.Start("/usr/bin/codesign", a);
+        p.WaitForExit();
+        if (p.ExitCode != 0) throw new InvalidOperationException($"Signing the app for {runtime} failed.");
+    }
 }
 
 string Plist()

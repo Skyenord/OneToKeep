@@ -119,4 +119,5 @@ You can change these under **Suggestion rules**, behind the gear. Rules change s
 - **Skipped files:** links, empty files, and Windows and program folders. Files that can't be read are listed after the search.
 - **Older videos**, such as AVI and MPG, play as a small preview that Windows makes. If Windows can't read one, **Play in Windows** opens it in your usual player.
 - **Lists:** save a list of results from the gear menu, and open it later or on another PC. It contains your file names.
-- **No window?** The app shows its pages with Microsoft Edge WebView2, which Windows 11 includes. If it is missing, the app offers to open Microsoft's download page.
+- **On a Mac:** libraries of Photos, iMovie and similar apps are left alone. Drives with the Windows format NTFS can be searched, but not changed. The holding folder is in your home folder, or at the top of another drive.
+- **No window on Windows?** The app shows its pages with Microsoft Edge WebView2, which Windows 11 includes. If it is missing, the app offers to open Microsoft's download page.
