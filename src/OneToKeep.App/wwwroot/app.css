@@ -222,7 +222,7 @@ td.n { text-align: right; font-variant-numeric: tabular-nums; }
 /* The button that marks a copy, on its picture. */
 .mark, .light .mark { position: absolute; top: 8px; left: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 3px 12px 3px 8px; border: 1px solid #ffffff3d; border-radius: 999px; font-size: 14px; font-weight: 600; background: #0b0e14d9; color: #fff; box-shadow: none; }
 .mark:hover:not(:disabled), .light .mark:hover:not(:disabled) { background: #343b4a; }
-.mark i { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border: 2px solid currentColor; border-radius: 50%; font: 700 11px/1 inherit; }
+.mark i { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border: 2px solid currentColor; border-radius: 50%; }
 .mark .words { display: inline-grid; text-align: left; white-space: nowrap; }
 .mark .words span { grid-area: 1 / 1; }
 .mark .words span + span, .mark.over .words span:first-child { visibility: hidden; }
@@ -231,9 +231,11 @@ td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .mark.s1, .light .mark.s1 { color: #ffab90; border-color: #ffab9080; }
 .mark.r, .light .mark.r, .mark.r:hover:not(:disabled), .light .mark.r:hover:not(:disabled) { background: #ffab90; color: #3a1409; border-color: #ffab90; }
 .mark.r i { background: #a63a1c; border-color: #a63a1c; color: #fff; }
+.mark.r i::before, .mark.r i::after { content: ""; grid-area: 1 / 1; width: 10px; height: 2px; border-radius: 1px; background: currentColor; transform: rotate(45deg); }
+.mark.r i::after { transform: rotate(-45deg); }
 .mark:disabled { opacity: .8; }
 .mark:disabled i { display: none; }
-.pane .mark { position: static; align-self: flex-start; margin: 12px 14px 0; }
+.pane .mark { position: static; justify-self: start; margin: 12px 14px 0; }
 
 /* Rows */
 .item { background: var(--glass); border: 1px solid var(--line); border-radius: 20px; padding: 16px 18px 18px; margin-bottom: 16px; box-shadow: 0 10px 26px #0000004d, inset 0 1px 0 #ffffff17; content-visibility: auto; contain-intrinsic-size: auto 420px; }
@@ -323,8 +325,9 @@ dialog::backdrop { background: #080a0fb8; -webkit-backdrop-filter: blur(8px); ba
 #view[open] { display: flex; flex-direction: column; }
 .vh { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .vh span { flex: 1; }
-#panes { flex: 1; min-height: 0; display: flex; gap: 14px; padding: 14px; overflow: auto; background: var(--well); }
-.pane { flex: 1 0 340px; background: var(--solid); border: 2px solid #ffffff24; border-radius: 16px; display: flex; flex-direction: column; min-height: 380px; overflow: hidden; }
+#panes { flex: 1; min-height: 0; display: grid; grid: minmax(200px, 1fr) auto auto / auto-flow minmax(340px, 1fr); gap: 0 14px; padding: 14px; overflow: auto; background: var(--well); }
+/* All copies share the same rows, so a longer folder name in one of them does not push its picture out of line. */
+.pane { grid-row: 1 / -1; background: var(--solid); border: 2px solid #ffffff24; border-radius: 16px; display: grid; grid-template-rows: subgrid; min-width: 0; min-height: 380px; overflow: hidden; }
 .pane.k, .card.k { border-color: var(--keep); }
 .pane.r, .card.r { border-color: var(--rem); }
 .clip { position: absolute; left: 10px; top: 10px; background: #0b0e14d9; color: #f0f2f6; font-size: 13px; padding: 4px 10px; border-radius: 9px; pointer-events: none; }
@@ -336,7 +339,7 @@ dialog::backdrop { background: #080a0fb8; -webkit-backdrop-filter: blur(8px); ba
 .info .row { margin-top: 10px; }
 .info .row button { padding: 6px 12px; }
 /* Trim: a bar with the kept part, and two range inputs on top of it whose handles are the only parts to grab. */
-.trim { flex: 1; display: flex; flex-direction: column; gap: 14px; min-height: 420px; min-width: 0; }
+.trim { grid-row: 1 / -1; display: flex; flex-direction: column; gap: 14px; min-height: 420px; min-width: 0; }
 .trim .media { border-radius: 14px; min-height: 200px; }
 .trim .lead, .trim .row { margin: 0; }
 .trim .path { flex: 1 1 300px; }

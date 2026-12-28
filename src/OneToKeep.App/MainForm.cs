@@ -12,6 +12,8 @@ internal sealed class MainForm : Form
 
     private readonly AppState _state;
     private readonly LocalServer _server;
+    private CoreWebView2? _page;
+    private bool _closing;
 
     public MainForm(AppState state, LocalServer server)
     {
@@ -50,7 +52,7 @@ internal sealed class MainForm : Form
             {
                 await view.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, Path.Combine(_state.CacheFolder, "webview"),
                     new CoreWebView2EnvironmentOptions { IsCustomCrashReportingEnabled = true }));
-                var core = view.CoreWebView2;
+                var core = _page = view.CoreWebView2;
                 core.Settings.AreDevToolsEnabled = false;
                 core.Settings.IsStatusBarEnabled = false;
                 core.Settings.IsPasswordAutosaveEnabled = false;
@@ -96,9 +98,27 @@ internal sealed class MainForm : Form
         return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
     });
 
+    /// <summary>The page saves a choice right after the click. When the window is closed just then, this waits until it is saved.</summary>
+    private async void CloseWhenSaved()
+    {
+        try
+        {
+            var limit = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < limit && await _page!.ExecuteScriptAsync("saving !== null").WaitAsync(TimeSpan.FromSeconds(2)) == "true") await Task.Delay(30);
+        }
+        catch (Exception e) when (e is TimeoutException or COMException or InvalidOperationException) { } // the page has stopped, so there is nothing to wait for
+        Close();
+    }
+
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         base.OnFormClosing(e);
+        if (!e.Cancel && !_closing && _page != null && e.CloseReason != CloseReason.WindowsShutDown)
+        {
+            _closing = e.Cancel = true;
+            CloseWhenSaved();
+            return;
+        }
         // Moving stops after the current step, and a stopped scan continues quickly next time.
         if (!e.Cancel) _state.Dispose();
     }
