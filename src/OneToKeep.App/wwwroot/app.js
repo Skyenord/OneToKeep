@@ -236,6 +236,7 @@ function decide(changes, folders, isUndo, trims, suggested) {
   const back = {}, fback = {}, tback = {}, tnow = {}, bySuggestion = new Set(suggested || []), was = [];
   for (const g in trims || {}) { tback[g] = T[g] || null; tnow[g] = trims[g]; if (trims[g]) T[g] = trims[g]; else delete T[g]; pending.trims[g] = trims[g]; dirty.add(+g); }
   if (!isUndo) for (const k in folders) if (F[k] && F[k].home && !(folders[k] && 'home' in folders[k])) folders[k] = { left: '', note: '', ...folders[k], home: F[k].home };
+  if (!isUndo) for (const k in folders) if (plainChoice(folders[k]) === plainChoice({})) folders[k] = null;
   const { last, linked } = refusedLocally(changes), no = new Set([...last, ...linked].map(String));
   for (const k in changes) {
     dirty.add(D.files[k][G_]);
@@ -308,6 +309,21 @@ function useAll() {
   msg(plural(n, 'copy is', 'copies are') + ' marked. Nothing has moved yet, and Undo takes it all back.');
 }
 $('useall').onclick = useAll;
+const anyChoice = () => [S, F, T].some(o => Object.keys(o).length > 0);
+/** Back to the start: every mark, trim and folder choice goes, as one change. The list and the suggestion rules stay. */
+async function clearAll() {
+  if (!await ask('Clear all your choices? No copy is marked for removal any more, and trims and folder choices are cleared too. Your files and the list stay as they are.\n\nYou can undo this until you close the app.', 'Clear all choices')) return;
+  const c = {}, f = {}, t = {};
+  for (const k in S) c[k] = '';
+  for (const k in F) f[k] = { home: {} };
+  for (const k in T) t[k] = null;
+  endPeek();
+  decide(c, f, false, t);
+  undo[undo.length - 1].all = true;
+  $('hide').checked = false;
+  setMode('scan');
+  msg('All choices are cleared. Undo brings them back.');
+}
 function undoLabel() {
   for (const i of ['undo', 'vundo', 'xundo']) { $(i).disabled = !undo.length; $(i).textContent = undo.length ? 'Undo (' + undo.length + ')' : 'Undo'; }
   document.querySelectorAll('.hb').forEach(b => b.disabled = !undo.length);
@@ -341,6 +357,7 @@ function takeBack(b) {
   undo = undo.filter(u => u !== b);
   decide(c, f, true, t, b.s);
   const n = Object.keys(c).length;
+  if (b.all && !later) return msg('Undone. All your choices are back.');
   if (Object.keys(t).length) return msg('Undone. The trim is back to how it was.');
   if (n || Object.keys(f).length) msg((n ? 'Undone. ' + ([off ? plural(off, 'copy is', 'copies are') + ' not marked any more' : '', on ? plural(on, 'copy is', 'copies are') + ' marked again' : ''].filter(Boolean).join(', and ') || plural(n, 'choice is', 'choices are') + ' back to how ' + (n === 1 ? 'it was' : 'they were')) + '.' : 'Undone. The folder choice is back to how it was.') + (later ? ' Later choices were left as they are.' : ''));
   else msg('Nothing to undo there, because it was changed again later.');
@@ -369,6 +386,7 @@ function folderWord(v) {
 }
 /** A short title and the place of one change. */
 function describe(b) {
+  if (b.all) return { title: 'Cleared all choices', place: Object.keys(b.c).length ? plural(Object.keys(b.c).length, 'file') : '' };
   const cut = Object.keys(b.t)[0];
   if (cut) return { title: b.tnow[cut] ? 'Trim to ' + part(b.tnow[cut]) : 'Keep the full video', place: G.has(+cut) ? D.files[lead(+cut)][N_] : '' };
   const ids = Object.keys(b.c), n = v => ids.filter(k => b.now[k] === v).length, rm = n('r'), keep = n('k'), clear = n('');
@@ -410,7 +428,8 @@ function peek(b) {
   if ($('xp').open) $('xp').close();
   peeked = b;
   const groups = groupsOf(b), x = b.x != null && X.find(y => y.f === b.x);
-  if (b.x != null) {
+  if (b.all) { if ($('view').open) $('view').close(); }
+  else if (b.x != null) {
     if ($('view').open) $('view').close();
     $('step').value = ''; $('q').value = ''; $('hide').checked = false;
     if (Object.keys((b.fnow[b.x] || b.f[b.x] || {}).home || {}).length) { firstFolder = b.x; setMode('home'); firstFolder = null; }
@@ -431,7 +450,7 @@ function paintPeek() {
   for (const k in b.t) l.append(el('li', '', 'Video: was "' + (b.t[k] ? part(b.t[k]) : 'full length') + '", now "' + (b.tnow[k] ? part(b.tnow[k]) : 'full length') + '"'));
   if (ids.length <= 6) ids.forEach(k => l.append(el('li', '', D.files[k][N_] + ' in ' + short(D.folders[D.files[k][F_]]) + ': was "' + word(b.c[k]) + '", now "' + word(b.now[k]) + '"')));
   else if (ids.length) { const was = new Set(ids.map(k => b.c[k])); l.append(el('li', '', plural(ids.length, 'file') + (was.size === 1 ? ', before: "' + word([...was][0]) + '"' : ', with different choices before'))); }
-  text.append(l);
+  if (!b.all) text.append(l);
   p.append(text, btn('Undo this change', () => { endPeek(); takeBack(b); if ($('view').open) draw(true); else refresh(); }, 'main'), btn('Leave as it is', () => { endPeek(); if ($('view').open) $('view').close(); }));
   p.hidden = false;
 }
@@ -1533,20 +1552,22 @@ function choosePlaces(w, drives) {
 function listReady(w, settings, drives) {
   const c = D.counts, g = el('div', 'stats'), r = el('div', 'row');
   let extra = 0, bytes = 0, spread = 0, done = 0;
+  const begun = anyChoice();
   const marked = Object.values(S).filter(v => v === 'r').length;
   for (const [k, ids] of G) { const x = extras(k); extra += x.length; done += x.filter(i => S[i]).length; bytes += x.length * D.files[ids[0]][B_]; if (across(ids)) spread++; }
   const easy = quickList().length, p = !G.size ? hero(w, 'No copies found', 'Every file is there only once.')
+    : begun ? hero(w, 'Welcome back', (marked ? plural(marked, 'copy is', 'copies are') + ' marked for removal. ' : '') + (done ? num(done) + ' of ' + num(extra) + ' suggestions decided. ' : '') + 'Everything is saved, and you can stop any time.')
     : !extra ? hero(w, plural(G.size, 'file has', 'files have') + ' more than one copy', spread ? 'The copies are on different drives, so the app does not suggest removing any. You can still remove the ones you don\'t need.' : 'The app does not suggest removing any of them. You can still choose yourself.')
-    : done ? hero(w, 'Welcome back', num(done) + ' of ' + num(extra) + ' decided. Everything is saved, and you can stop any time.')
-      : hero(w, num(extra) + ' extra copies found', 'Together they take up ' + size(bytes) + '. ' + (spread ? plural(spread, 'file is', 'files are') + ' on more than one drive. ' : '') + 'Nothing has been changed.');
+    : hero(w, num(extra) + ' extra copies found', 'Together they take up ' + size(bytes) + '. ' + (spread ? plural(spread, 'file is', 'files are') + ' on more than one drive. ' : '') + 'Nothing has been changed.');
   const sc = scene();
   p.append(sc.box);
   sc.set(settings.locations.map(x => placeOf(x, drives)));
   if (extra) {
     if (done === extra && marked) r.append(btn('Next: remove ' + plural(marked, 'copy', 'copies'), () => setMode('sum'), 'main big'), btn('Look at your choices', () => { $('hide').checked = false; setMode(lastView); }));
-    else if (done) r.append(btn('Continue', () => setMode(lastView), 'main big'));
+    else if (begun) r.append(btn('Continue', () => setMode(lastView), 'main big'));
     else r.append(btn(allText(extra), useAll, 'main big'), btn('Let me choose', () => setMode(easy ? 'easy' : 'rows')), el('span', 'path', 'This only marks them and shows you the list. Nothing moves yet, and one copy of every file stays.'));
   } else if (G.size) r.append(marked ? btn('Next: remove ' + plural(marked, 'copy', 'copies'), () => setMode('sum'), 'main big') : btn('Choose copies', () => setMode('rows'), 'main big'));
+  if (G.size && begun) r.append(btn('Clear all choices', clearAll));
   if (r.childNodes.length) p.append(r);
   const d = el('details');
   d.append(el('summary', '', 'About this search'), el('p', 'path', D.finished + ', ' + D.steps.join(', ')), g);
@@ -1949,7 +1970,8 @@ function refresh() {
   if (mode === 'folders') { list(); detail(); }
   else if (mode === 'sum') summary(true);
   else if (mode === 'easy' || mode === 'home') made.forEach(paint => paint());
-  else if (mode === 'scan' || mode === 'history' || mode === 'rules') { }
+  else if (mode === 'scan') scanView();
+  else if (mode === 'history' || mode === 'rules') { }
   else { const same = new Set([...dirty].map(sigOf)); same.delete(''); made.forEach((paint, g) => { if (dirty.has(g) || same.has(sigOf(g))) paint(); }); }
   dirty.clear();
   if ($('xp').open) xdraw();

@@ -46,6 +46,8 @@ Select a picture to compare its copies in full size. Videos can play side by sid
 
 **Undo** takes back your last choice. The arrow next to it lists all choices, so you can look at one before you undo it. After a clean-up, the list still has the choices for files that did not move.
 
+**Your choices are saved as you make them.** You can close the app at any time, and the next start shows where you were. The list of changes to undo starts new each time. To begin again, select **Clear all choices** on the **Find** page. It takes off every mark, trim and folder choice, but keeps the list and your suggestion rules.
+
 ## Trim a video
 
 Trimming keeps one part of a video and leaves out the rest, for example the minutes after someone forgot to stop the camera.

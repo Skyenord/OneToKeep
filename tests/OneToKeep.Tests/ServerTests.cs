@@ -287,6 +287,34 @@ public sealed class ServerTests : IDisposable
     }
 
     [Fact]
+    public async Task Every_kind_of_choice_is_there_after_a_restart_and_so_is_clearing_them_all()
+    {
+        _box.Write(@"one\a.mp4", "x"); _box.Write(@"two\a.mp4", "x");
+        string scan = await Scan(), data = Path.Combine(_box.Root, "app data"), copy = Path.Combine(_box.Root, "copy");
+        AppState Restarted() // what the app finds on the disk, also when it had no time to close
+        {
+            Directory.CreateDirectory(copy);
+            foreach (string f in new[] { "scan.json", "decisions.json" }) File.Copy(Path.Combine(data, f), Path.Combine(copy, f), overwrite: true);
+            return new AppState(copy, _ => _box.Holding);
+        }
+        int folder = _state.Session!.Scan.Files[0].Folder;
+        await Post("/api/decide", new { scan, files = new Dictionary<int, string> { [0] = "r", [1] = "k" }, folders = new Dictionary<int, object?> { [folder] = new { outcome = "both" } }, trims = new Dictionary<int, object?> { [0] = new { start = 1, end = 2 } }, suggested = new[] { 0 } });
+        using (var again = Restarted())
+        {
+            Assert.Equal(["r", "k"], again.Session!.Decisions.OrderBy(d => d.Key).Select(d => d.Value));
+            Assert.Equal("both", again.Session.Choices[folder].Outcome);
+            Assert.Equal(new TrimChoice(1, 2), again.Session.Trims[0]);
+            Assert.Equal([0], again.Session.SuggestedMarks);
+        }
+        await Post("/api/decide", new { scan, files = new Dictionary<int, string> { [0] = "", [1] = "" }, folders = new Dictionary<int, object?> { [folder] = null }, trims = new Dictionary<int, object?> { [0] = null } });
+        using (var again = Restarted())
+        {
+            Assert.Equal(scan, again.Session!.Scan.Id);
+            Assert.True(again.Session is { Decisions.Count: 0, Choices.Count: 0, Trims.Count: 0, SuggestedMarks.Count: 0 });
+        }
+    }
+
+    [Fact]
     public async Task Page_is_locked_down_and_complete()
     {
         var r = await _page.GetAsync("/");
