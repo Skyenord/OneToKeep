@@ -43,7 +43,7 @@ try() { # name, marks to wait for, how to close
   sleep 0.3
   "$3" "$pid" || { echo "$1: closing did not work"; bad=1; }
   while kill -0 "$pid" 2>/dev/null && [ "$seconds" -lt 15 ]; do sleep 1; seconds=$((seconds + 1)); done
-  if kill -0 "$pid" 2>/dev/null; then echo "$1: still open after 15 seconds"; kill -9 "$pid"; bad=1; fi
+  if kill -0 "$pid" 2>/dev/null; then echo "$1: still open after 15 seconds"; osascript -e "tell application \"System Events\" to count windows of (first process whose unix id is $pid)"; sample "$pid" 1 -mayDie 2>/dev/null | grep -A 45 "Call graph"; kill -9 "$pid"; bad=1; fi
   echo "$1: $before of 4 choices saved before closing, $(marks "$data") after, closed in about $seconds s"
   [ "$(marks "$data")" -eq 4 ] || bad=1
   cat "$work/$1.txt"
@@ -52,5 +52,6 @@ quit() { osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSRunningApplicat
 button() { osascript -e "tell application \"System Events\" to tell (first process whose unix id is $1) to click (first button of window 1 whose subrole is \"AXCloseButton\")"; }
 try quit 1 quit
 try button 1 button
-try later 4 quit
+try quit-later 4 quit
+try button-later 4 button
 exit "$bad"

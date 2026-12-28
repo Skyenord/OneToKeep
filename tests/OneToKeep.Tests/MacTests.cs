@@ -341,6 +341,7 @@ public sealed class MacTests : IDisposable
     {
         private readonly string _file;
         private readonly string? _at;
+        private string _device = "";
         public string Name { get; } = "OTK" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant(); // short and in capital letters, for FAT
         public string Path => _at ?? "/Volumes/" + Name;
 
@@ -355,7 +356,8 @@ public sealed class MacTests : IDisposable
         public void Plug(bool readOnly = false)
         {
             string[] mode = readOnly ? ["-readonly"] : [], place = _at != null ? ["-mountpoint", _at] : [];
-            string said = Shell("/usr/bin/hdiutil", ["attach", "-nobrowse", .. mode, .. place, _file]);
+            string said = Patiently(() => Shell("/usr/bin/hdiutil", ["attach", "-nobrowse", .. mode, .. place, _file]));
+            _device = said.Split([' ', '\t', '\n'], 2)[0];
             // The folder can be there a moment before the drive is. Writing to it then is refused.
             for (int i = 0; !IsThere(); i++)
             {
@@ -370,7 +372,18 @@ public sealed class MacTests : IDisposable
             catch (Exception e) when (Scanner.IsReadError(e)) { return false; }
         }
 
-        public void Unplug() => Shell("/usr/bin/hdiutil", "detach", "-force", Path);
+        /// <summary>The drive leaves its folder at once, but a busy Mac sometimes needs longer to let go of the disk image.</summary>
+        public void Unplug() => Patiently(() => Shell("/usr/bin/hdiutil", "detach", "-force", _device));
+
+        /// <summary>Only for hdiutil itself, never for what is tested.</summary>
+        private static string Patiently(Func<string> what)
+        {
+            for (int i = 0; ; i++)
+            {
+                try { return what(); }
+                catch (IOException e) when (i < 15 && (e.Message.Contains("busy") || e.Message.Contains("no mountable"))) { Thread.Sleep(2000); }
+            }
+        }
 
         public string Write(string name, string text)
         {

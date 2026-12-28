@@ -51,10 +51,14 @@ internal static class Desktop
         AddMethod(ClassOf(helper), Selector("applicationShouldTerminate:"), Marshal.GetFunctionPointerForDelegate(_shouldTerminate), "Q@:@");
     }
 
+    /// <summary>Ends the app like Cmd+Q. Only for the main thread.</summary>
+    public static void Quit() => Send(Send(Class("NSApplication"), Selector("sharedApplication")), Selector("terminate:"), 0);
+
     private const string ObjectiveC = "/usr/lib/libobjc.A.dylib";
     [DllImport(ObjectiveC, EntryPoint = "objc_getClass")] private static extern nint Class([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
     [DllImport(ObjectiveC, EntryPoint = "sel_registerName")] private static extern nint Selector([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
     [DllImport(ObjectiveC, EntryPoint = "objc_msgSend")] private static extern nint Send(nint to, nint selector);
+    [DllImport(ObjectiveC, EntryPoint = "objc_msgSend")] private static extern nint Send(nint to, nint selector, nint what);
     [DllImport(ObjectiveC, EntryPoint = "object_getClass")] private static extern nint ClassOf(nint thing);
     [DllImport(ObjectiveC, EntryPoint = "class_replaceMethod")] private static extern nint AddMethod(nint kind, nint selector, nint code, [MarshalAs(UnmanagedType.LPUTF8Str)] string types);
 

@@ -60,7 +60,7 @@ internal static class Program
         // The page saves a choice right after the click. When the window is closed just then, this waits until it is saved.
         bool saving = false, closing = false, waited = false, done = false;
         PhotinoWindow window = null!;
-        void Close() => Task.Run(() => { if (!done) window.Invoke(window.Close); });
+        void End() => Task.Run(() => { if (!done) window.Invoke(Desktop.Quit); });
         bool MayClose()
         {
             if (!saving || waited)
@@ -72,7 +72,7 @@ internal static class Program
             if (!closing)
             {
                 closing = true;
-                Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ => { waited = true; Close(); }); // the page may have stopped
+                Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ => { waited = true; End(); }); // the page may have stopped
             }
             return false;
         }
@@ -87,7 +87,7 @@ internal static class Program
             .SetContextMenuEnabled(false)
             .SetGrantBrowserPermissions(false)
             .SetMediaAutoplayEnabled(true) // "Play all" starts several videos with one click
-            .RegisterWebMessageReceivedHandler((_, text) => { saving = text == "saving"; if (closing && !saving) Close(); })
+            .RegisterWebMessageReceivedHandler((_, text) => { saving = text == "saving"; if (closing && !saving) End(); })
             .RegisterWindowCreatedHandler((_, _) => Desktop.BeforeQuit(MayClose))
             .RegisterWindowClosingHandler((_, _) => !MayClose());
         // The page asks from another thread, and macOS shows dialogs on the main one only.
