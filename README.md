@@ -14,6 +14,8 @@ OneToKeep is a free Windows app that finds identical files on your drives, shows
 
 It works on your own computer. There is no account and no tracking, and it does not upload your files or their names.
 
+https://github.com/user-attachments/assets/c347d1f9-c495-420b-be4c-b662c97d80d2
+
 ## What it does
 
 - **Finds exact copies of any type of file, whatever they are called.** Files match by their full contents, so a copy is found under another name, in another folder, or on another drive. Photos that only look alike are not matched.
@@ -34,7 +36,7 @@ It works on your own computer. There is no account and no tracking, and it does 
 | --- | --- |
 | ![A video with two handles around the part to keep](docs/trim.jpg) | ![The folders that copies would leave, and one button to remove them](docs/cleanup.jpg) |
 
-The files in these pictures are made-up samples, and the photos were made with AI.
+The files in the video and the pictures are made-up samples. Their photos and videos were made with AI.
 
 ## Get it
 
