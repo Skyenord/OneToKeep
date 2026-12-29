@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>0.3.0</Version>
+    <Version>0.3.1</Version>
     <Product>OneToKeep</Product>
     <Authors>Skyenord</Authors>
     <Company>Skyenord</Company>

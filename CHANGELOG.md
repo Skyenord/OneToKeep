@@ -2,7 +2,7 @@
 
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.3.1
 
 - No empty folders stay in `OneToKeep Holding` when a file could not be moved, or when the check puts every file back.
 - When the app was closed right after the last file left the holding folder, it removes the empty folders at the next start.
