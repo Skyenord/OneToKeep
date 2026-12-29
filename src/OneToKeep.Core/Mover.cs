@@ -169,6 +169,7 @@ public sealed partial class Mover(MoveJournal journal, Func<string, string>? hol
             done++;
         }
         foreach (var (folder, lines) in notes) WriteNote(folder, lines);
+        TidyHolding(log.Run); // a file that could not be moved leaves the folder that was made for it
         return new MoveOutcome(log.Run.Id, moved, skipped, bytesMoved, stopped);
     }
 

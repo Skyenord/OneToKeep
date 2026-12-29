@@ -67,6 +67,59 @@ public sealed class CleanupTests : IDisposable
     }
 
     [Fact]
+    public void Nothing_is_left_behind_when_the_check_puts_every_file_back()
+    {
+        var (_, keep, extra) = Moved();
+        File.WriteAllText(keep, "other contents now");
+        Assert.Equal(1, _box.Mover.Check(Run).PutBack);
+        Assert.Equal((true, false), (File.Exists(extra), Directory.Exists(_box.Holding)));
+    }
+
+    [Fact]
+    public void Nothing_is_left_behind_when_a_move_fails()
+    {
+        string keep = _box.Write(@"keep\photo.jpg", "x"), extra = _box.Write(@"extra\photo.jpg", "x");
+        var s = _box.Session();
+        Sandbox.Decide(s, (extra, "r"));
+        _box.Mover.BeforeRename = _ => Directory.Delete(Directory.GetDirectories(_box.Holding, "extra", SearchOption.AllDirectories).Single()); // the last folder is gone, so the rename fails, and the ones above it stay
+        var plan = _box.Mover.Plan(s);
+        Assert.Equal(0, _box.Mover.Execute(plan, s).Moved);
+        Assert.False(Directory.Exists(_box.Holding));
+        _box.Mover.BeforeRename = m => { foreach (string d in Directory.GetDirectories(_box.Holding, "extra", SearchOption.AllDirectories)) { Directory.Delete(d); File.WriteAllText(d, "in the way"); } };
+        Assert.Equal(0, _box.Mover.Execute(_box.Mover.Plan(s), s).Moved);
+        Assert.Equal("in the way", File.ReadAllText(Directory.GetFiles(_box.Holding, "extra", SearchOption.AllDirectories).Single())); // not made by the app, so it stays
+        Assert.True(File.Exists(keep) && File.Exists(extra));
+    }
+
+    [Fact]
+    public void Folders_that_were_missed_are_removed_at_the_next_start()
+    {
+        var (_, _, extra) = Moved();
+        string folder = Path.Combine(_box.Holding, Run.Id), note = Path.Combine(folder, "What was moved.txt"), inside = Path.GetDirectoryName(Run.Items.Single().Held)!, text = File.ReadAllText(note);
+        _box.Mover.Check(Run);
+        Start(); // a file waits here, so nothing changes
+        Assert.True(File.Exists(Run.Items.Single().Held) && File.Exists(note));
+        Assert.Equal(1, Delete().Deleted);
+        void Again() { Directory.CreateDirectory(inside); File.WriteAllText(note, text); } // as if the app was closed right after the last file
+        Again();
+        string own = Path.Combine(inside, "mine.txt");
+        File.WriteAllText(own, "put here by the person");
+        Start();
+        Assert.True(File.Exists(own) && File.Exists(note));
+        File.Delete(own);
+        string other = Path.Combine(_box.Holding, "2020-01-01 00.00.00"); // not in the log
+        Directory.CreateDirectory(other);
+        Start();
+        Assert.Equal((false, true), (Directory.Exists(folder), Directory.Exists(other)));
+        Directory.Delete(other);
+        Again();
+        Start();
+        Assert.Equal((false, false), (Directory.Exists(_box.Holding), File.Exists(extra)));
+
+        void Start() { using var state = new OneToKeep.App.AppState(_box.Data, _ => _box.Holding); Assert.True(state.WaitUntilTidy(TimeSpan.FromSeconds(30))); }
+    }
+
+    [Fact]
     public void Nothing_is_deleted_without_a_check()
     {
         Moved();

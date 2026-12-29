@@ -58,6 +58,7 @@ public sealed class AppState : IDisposable
     private readonly PauseSwitch _pause = new();
     private CancellationTokenSource? _stop;
     private Task _task = Task.CompletedTask;
+    private readonly Task _tidy;
     private string _busy = "";           // "", "scan", "move", "check", "trim", "delete" or "restore"
     private MovePlan? _plan;
     private ScanProgress? _scanProgress;
@@ -82,6 +83,7 @@ public sealed class AppState : IDisposable
         _cache = new HashCache(Path.Combine(CacheFolder, "hash-cache.jsonl"));
         Journal = new MoveJournal(At("moves"));
         _mover = new Mover(Journal, holdingRootFor) { LengthOf = VideoClips.LengthOf };
+        _tidy = Task.Run(_mover.TidyFinished); // not here, because a sleeping drive takes seconds to answer
         try
         {
             if (JsonStore.Load<ScanResult>(At("scan.json")) is not { } scan) _message = File.Exists(At("scan.json")) ? DamagedList : null;
@@ -124,6 +126,7 @@ public sealed class AppState : IDisposable
             _task = Task.Factory.StartNew(() =>
             {
                 KeepAwake(true);
+                Task.WaitAny(_tidy); // never while files move
                 try { work(token); }
                 catch (OperationCanceledException) { _message = "Stopped."; }
                 catch (Exception e) { _message = e.Message; }
@@ -139,6 +142,9 @@ public sealed class AppState : IDisposable
 
     /// <summary>For tests and shutdown.</summary>
     public bool WaitUntilIdle(TimeSpan limit) => _task.Wait(limit);
+
+    /// <summary>For tests.</summary>
+    public bool WaitUntilTidy(TimeSpan limit) => _tidy.Wait(limit);
 
     // ---- Scan ----
 

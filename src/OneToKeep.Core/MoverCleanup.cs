@@ -153,6 +153,7 @@ public sealed partial class Mover
             bytesDone = before + item.Size;
             done++;
         }
+        if (back > 0) TidyHolding(run);
         return new CheckOutcome(confirmed, back, waiting, 0, problems, false);
     }
 
@@ -370,12 +371,23 @@ public sealed partial class Mover
         return null;
     }
 
+    /// <summary>
+    /// Does the tidying that was missed, because the app was closed or a drive was unplugged right after the last file left the holding folder.
+    /// Only for moves that are finished: a folder of an unfinished one tells <see cref="MoveJournal.Settle"/> that this is the right drive.
+    /// </summary>
+    public void TidyFinished()
+    {
+        foreach (var run in journal.Runs)
+            if (run.Items.Where(i => i.Kind is MoveKind.Extra or MoveKind.Leftover or MoveKind.FullVideo).All(i => i.State is MoveState.NotMoved or MoveState.Restored or MoveState.Deleted && !i.Restoring && !i.Deleting)) TidyHolding(run);
+    }
+
     /// <summary>Removes this app's own note and the empty folders of a move, once no moved file is left in the holding folder.</summary>
-    private static void TidyHolding(MoveRun run)
+    /// <param name="more">Folders of this move that the log may not name, because the app made them before it wrote anything down.</param>
+    private static void TidyHolding(MoveRun run, IEnumerable<string>? more = null)
     {
         string mark = string.Join(PathTools.Separator, "", PathTools.HoldingFolderName, run.Id, "");
         var folders = run.Items.Where(i => i.Kind is MoveKind.Extra or MoveKind.Leftover or MoveKind.FullVideo).Select(i => (i.Held, At: i.Held.IndexOf(mark, StringComparison.OrdinalIgnoreCase)))
-            .Where(h => h.At >= 0).Select(h => h.Held[..(h.At + mark.Length - 1)]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            .Where(h => h.At >= 0).Select(h => h.Held[..(h.At + mark.Length - 1)]).Concat(more ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         foreach (string folder in folders)
         {
             try

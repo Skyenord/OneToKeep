@@ -64,6 +64,7 @@ public sealed partial class Mover
             done++;
         }
         foreach (var (folder, lines) in notes) WriteNote(folder, lines);
+        TidyHolding(run, todo.Select(t => PathTools.Join(_holdingRootFor(session.PathOf(t.FileId)), run.Id)));
         return new TrimOutcome(trimmed, saved, problems, stopped);
     }
 
